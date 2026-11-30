@@ -19,6 +19,13 @@
     </header>
 
     <main class="shell">
+      <section class="drive-controls" id="drive-controls" aria-label="Google Drive workspace" hidden>
+        <button class="button secondary" type="button" id="connect-drive">Connect Google Drive</button>
+        <button class="text-button" type="button" id="choose-drive" hidden>Open Drive file</button>
+        <button class="text-button" type="button" id="choose-drive-folder" hidden>Choose Drive folder</button>
+        <button class="text-button" type="button" id="disconnect-drive" hidden>Disconnect Drive</button>
+        <p class="form-status" id="drive-status" role="status" hidden></p>
+      </section>
       <div id="home">
         <section class="intro home-intro" aria-labelledby="home-title">
           <div><h1 id="home-title">Sewing projects</h1><p>Choose a pattern and a person to draft it to their measurements.</p></div>
@@ -30,9 +37,12 @@
             <p class="profile-note" id="library-empty" hidden>No saved projects. Add a pattern or browse the templates.</p>
             <details class="template-library" id="template-library" hidden>
               <summary>Browse pattern templates</summary>
-              <button class="button secondary" id="start-shorts-template" type="button">Start editable Shorts</button>
-              <p class="form-status" id="template-status" role="status" hidden></p>
-              <div class="project-library" id="template-cards" aria-label="Pattern templates"></div>
+              <div class="template-actions">
+                <button class="button secondary" data-template="blank" type="button">Blank design</button>
+                <button class="button secondary" data-template="shorts" type="button">Shorts</button>
+                <button class="button secondary" data-template="skirt" type="button">Circle skirt</button>
+                <button class="button secondary" data-template="tote" type="button">Tote bag</button>
+              </div>
             </details>
           </div>
           <aside class="card people" aria-labelledby="people-title">
@@ -41,6 +51,9 @@
             <select id="home-profile" data-profile-picker></select>
             <p class="profile-note" id="home-profile-note"></p>
             <div class="profile-actions"><button type="button" class="button secondary" data-edit-profile>Edit measurements</button><button type="button" class="text-button" data-add-profile>Add a person</button></div>
+            <button class="text-button export-profile" type="button" id="import-profile">Import OpenSloper profile (.slm)</button>
+            <input id="profile-file" type="file" accept=".slm" hidden />
+            <p class="form-status" id="profile-import-status" role="status" hidden></p>
             <button class="text-button export-profile" type="button" data-export-profile>Export OpenSloper measurements (.slm)</button>
           </aside>
         </div>
@@ -63,15 +76,9 @@
               <button class="button secondary" type="button" id="import-for-profile">Import SVG</button>
               <button class="text-button" type="button" id="download-design" hidden>Download editable design</button>
               <button class="text-button" type="button" id="link-local-design" hidden>Link local file</button>
+              <button class="text-button" type="button" id="copy-to-drive" hidden>Save a copy to Drive</button>
             </div>
             <p class="form-status" id="local-design-status" role="status" hidden></p>
-            <section class="drive-controls" id="drive-controls" aria-label="Google Drive" hidden>
-              <button class="button secondary" type="button" id="connect-drive">Connect Google Drive</button>
-              <button class="text-button" type="button" id="choose-drive" hidden>Choose Shorts file</button>
-              <button class="text-button" type="button" id="create-drive" hidden>Save a copy to Drive</button>
-              <button class="text-button" type="button" id="disconnect-drive" hidden>Disconnect Drive</button>
-              <p class="form-status" id="drive-status" role="status" hidden></p>
-            </section>
             <div class="fit-options" id="fit-options" hidden></div>
             <p class="form-status" id="draft-error" role="status" hidden></p>
           </aside>
@@ -113,11 +120,11 @@
           <p class="form-status" id="joint-status" role="status" hidden></p>
         </div>
       </section>
-      <footer>Drafted with <a href="https://freesewing.dev/" target="_blank" rel="noreferrer">FreeSewing</a>. Profiles are stored in this browser. <a href="./privacy.html" id="privacy-link" hidden>Privacy</a></footer>
+      <footer>Drafted with <a href="https://freesewing.dev/" target="_blank" rel="noreferrer">FreeSewing</a>. <a href="./privacy.html" id="privacy-link" hidden>Privacy</a></footer>
       <p class="form-status" id="storage-status" role="status" hidden></p>
     </main>
 
-    <dialog id="drive-editor-dialog" aria-label="Edit Drive Shorts in OpenSloper">
+    <dialog id="drive-editor-dialog" aria-label="Edit Drive pattern in OpenSloper">
       <header class="drive-editor-header">
         <button class="button secondary" id="close-drive-editor" type="button">Back to DFAB</button>
         <button class="text-button" id="reconnect-drive" type="button" hidden>Reconnect Google Drive</button>

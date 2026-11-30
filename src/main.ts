@@ -2,11 +2,11 @@ import './style.css'
 import { designBase, editorMeasurementsKey, IMPORTED_STORAGE_KEY, readBrowserEdit } from './browser-designs.ts'
 import {
   allMeasurementKeys, apronLengthRange, apronMeasurementKeys, designRanges, displayMeasurement, draftApron,
-  draftShorts, isValidMeasurement, measurementKeys, sampleMeasurements, toMillimeters,
+  draftShorts, isValidMeasurement, measurementKeys, toMillimeters,
 } from './draft.ts'
 import type { Draft, Measurements, Unit } from './draft.ts'
-import { chooseDriveShorts, connectDrive, createDriveShorts, disconnectDrive, driveConfigured, driveConnected, findDriveShorts, prepareDrive, readDriveShorts, saveDriveShorts } from './drive.ts'
-import type { DriveShorts } from './drive.ts'
+import { chooseDriveDocument, chooseDriveFolder, connectDrive, createDriveDocument, createDriveFolder, disconnectDrive, driveConfigured, driveConnected, drivePickerConfigured, listDriveWorkspace, prepareDrive, readDriveDocument, saveDriveDocument } from './drive.ts'
+import type { DriveDocument, DriveFolder } from './drive.ts'
 import { assemblyPNG, assemblySVG, cutInstructions, escapeXML, fullPatternSVG, patternThumbnail, pieceBounds, previewSVG } from './drawing.ts'
 import { compactFrameLayout, exportFrames, exportJointTests } from './export.ts'
 import type { PieceFrame } from './export.ts'
@@ -14,16 +14,17 @@ import { buildFrame, JOINT_CLEARANCES } from './frame.ts'
 import { localShorts, matchesLocalShorts } from './local-design.ts'
 import { addCadenEstimates, CADEN_ESTIMATES_KEY, LEGACY_STORAGE_KEY, missingMeasurements, readProfileState, STORAGE_KEY } from './profiles.ts'
 import type { Profile } from './profiles.ts'
-import { draftSloperDesign, importOpenSloperSVG, inspectSloperDesign,
-  measurementFile, OPEN_SLOPER_DESIGN, OPEN_SLOPER_EXAMPLES, profileKeyForMeasurement, readImportedPatterns,
+import { createEditableDesign, draftSloperDesign, importOpenSloperSVG, inspectSloperDesign,
+  measurementFile, OPEN_SLOPER_DESIGN, OPEN_SLOPER_EXAMPLES, profileKeyForMeasurement, readImportedPatterns, readMeasurementFile, readSloperSource,
   refreshLocalShorts, sloperFitControls } from './opensloper.ts'
-import type { ImportedPattern } from './opensloper.ts'
+import type { ImportedPattern, OpenSloperDesign } from './opensloper.ts'
 
 const labels: Record<string, string> = {
   waist: 'Waist', hips: 'Hips', seat: 'Seat', seatBack: 'Seat back', upperLeg: 'Upper leg', knee: 'Knee',
   waistToHips: 'Waist to hips', waistToSeat: 'Waist to seat', waistToUpperLeg: 'Waist to upper leg', waistToKnee: 'Waist to knee',
   crotchDepth: 'Crotch depth', crossSeam: 'Cross seam', crossSeamFront: 'Front cross seam', chest: 'Chest', hpsToWaistBack: 'Shoulder point to back waist',
 }
+const measurementLabel = (key: string) => Object.hasOwn(labels, key) ? labels[key] : key.replaceAll('_', ' ').replace(/^./, (letter) => letter.toUpperCase())
 type FitControl = {
   id: string; label: string; hint?: string; min: number; max: number; initial: number; step: number
   unit?: 'length'; authoredMm?: number
@@ -89,6 +90,14 @@ element('privacy-link').hidden = !hostedBuild
 let state = readProfileState(null, hostedBuild)
 let importedPatterns: ImportedPattern[] = []
 let importedProject: ImportedPattern | undefined
+const templates: Record<string, { title: string; path?: string }> = {
+  blank: { title: 'Untitled pattern' },
+  shorts: { title: 'Shorts', path: './elastic-shorts.sloper' },
+  skirt: { title: 'Circle skirt', path: './_dfab/opensloper/examples/circle-skirt/circle-skirt.sloper' },
+  tote: { title: 'Tote bag', path: './_dfab/opensloper/examples/tote-bag/tote-bag.sloper' },
+}
+let importTemplate: typeof templates[string] | undefined
+let convertLegacyOutline = false
 const FIT_STORAGE_KEY = 'dfab.fit.v1'
 const browserEditor = ['http:', 'https:'].includes(location.protocol) && isSecureContext && 'indexedDB' in window
 const localWorkbench = !hostedBuild && ['http:', 'https:'].includes(location.protocol) && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
@@ -98,6 +107,8 @@ let draftingOptions: Record<string, number> = {}
 let draft: Draft | undefined
 let editingProfile: Profile | undefined
 let editingUnit: Unit = 'in'
+let profileImportStatus = ''
+let profileImportError = false
 let view: 'pattern' | 'assembly' = 'pattern'
 let selectedPiece = 'all'
 let frames: FrameResult | undefined
@@ -107,8 +118,12 @@ let draftTimer: number | undefined
 let pendingSloperDraft: AbortController | undefined
 let pendingDesign: AbortController | undefined
 let designLoadError = ''
-let driveFile: DriveShorts | undefined
-let driveEditorFile: DriveShorts | undefined
+const drivePatterns = new Map<string, { file: DriveDocument; item: ImportedPattern }>()
+const driveProfiles = new Map<string, { file: DriveDocument; profile: Profile }>()
+let driveProfileId: string | undefined
+let driveFolder: DriveFolder | undefined
+let driveWorkspaceActive = false
+let driveEditorFile: DriveDocument | undefined
 let driveBusy = false
 let driveSaving = false
 let driveReady = false
@@ -122,35 +137,40 @@ function status(id: string, message: string, error = false) {
   container.classList.toggle('error', error)
 }
 
-function renderDriveControls(enabled: boolean) {
+function renderDriveControls() {
+  const enabled = browserEditor && driveConfigured
   element('drive-controls').hidden = !enabled
   if (!enabled) return
   if (!driveReady && !driveBusy && !driveStatus) {
-    void runDriveAction(async () => { await prepareDrive(); driveReady = true })
+    void runDriveAction('Loading Google Drive…', async () => { await prepareDrive(); driveReady = true })
     return
   }
   const connected = driveConnected()
   const connect = element<HTMLButtonElement>('connect-drive')
-  connect.textContent = driveFile && connected ? 'Reload from Drive' : 'Connect Google Drive'
-  connect.hidden = connected && !driveFile
+  connect.textContent = connected ? 'Reload from Drive' : 'Connect Google Drive'
   connect.disabled = driveBusy
-  const choose = element<HTMLButtonElement>('choose-drive')
-  const create = element<HTMLButtonElement>('create-drive')
-  choose.hidden = create.hidden = !connected || Boolean(driveFile)
-  choose.disabled = create.disabled = driveBusy
-  element('disconnect-drive').hidden = driveBusy || !(connected || driveFile)
-  status('drive-status', driveStatus || (driveFile ? 'Patterns sync to Drive. Your fit profile stays in this browser.' : ''), driveError)
+  for (const id of ['choose-drive', 'choose-drive-folder']) {
+    const button = element<HTMLButtonElement>(id)
+    button.hidden = !connected || !drivePickerConfigured
+    button.disabled = driveBusy
+  }
+  element('disconnect-drive').hidden = driveBusy || !driveWorkspaceActive
+  const description = driveFolder
+    ? `New profiles and projects save to ${driveFolder.name}.`
+    : drivePickerConfigured ? 'New profiles and projects save to Drive. Choose a folder if you want to use an existing one.' :
+      'New profiles and projects save to your DFAB Sewing Patterns folder in Drive.'
+  status('drive-status', driveStatus || (driveWorkspaceActive ? connected ? description : 'Reconnect Google Drive to save changes.' : ''), driveError)
 }
 
-async function runDriveAction(action: () => Promise<void>) {
+async function runDriveAction(message: string, action: () => Promise<void>) {
   if (driveBusy) return
   driveBusy = true
   driveError = false
-  driveStatus = 'Connecting to Google Drive…'
-  renderDriveControls(true)
+  driveStatus = message
+  renderDriveControls()
   try {
     await action()
-    if (driveStatus === 'Connecting to Google Drive…') driveStatus = ''
+    if (driveStatus === message) driveStatus = ''
   } catch (error) {
     driveError = true
     driveStatus = error instanceof Error ? error.message : 'Google Drive could not be reached.'
@@ -158,6 +178,51 @@ async function runDriveAction(action: () => Promise<void>) {
     driveBusy = false
     renderProfiles()
   }
+}
+
+const driveId = (file: DriveDocument) => `drive-${file.id}`
+
+async function installDriveDocument(file: DriveDocument) {
+  const id = driveId(file)
+  if (file.kind === 'profile') {
+    const profile = readMeasurementFile(file.source, id, file.filename)
+    driveProfiles.set(id, { file, profile })
+    return id
+  }
+  const design = await inspectSloperDesign(file.source, file.filename)
+  const title = file.legacyShorts ? 'Shorts' : file.filename.replace(/\.sloper$/i, '').slice(0, 100)
+  drivePatterns.set(id, { file, item: { id, title, design, piecesByProfile: {} } })
+  return id
+}
+
+async function loadDriveWorkspace() {
+  const current = selectedProfile()
+  const { folder, documents } = await listDriveWorkspace()
+  const results = await Promise.allSettled(documents.map(({ id }) => readDriveDocument(id)))
+  const readable = new Set<string>()
+  let failed = 0
+  for (const result of results) {
+    if (result.status === 'rejected') {
+      failed++
+      continue
+    }
+    try { readable.add(await installDriveDocument(result.value)) } catch { failed++ }
+  }
+  for (const id of drivePatterns.keys()) if (!readable.has(id)) drivePatterns.delete(id)
+  for (const id of driveProfiles.keys()) if (!readable.has(id)) driveProfiles.delete(id)
+  driveFolder = folder
+  if (!driveProfileId || !driveProfiles.has(driveProfileId)) {
+    const matching = [...driveProfiles.values()].find(({ profile }) => profile.name === current.name)?.profile
+    driveProfileId = matching?.id ?? (Object.keys(current.measurements).length ? undefined : driveProfiles.values().next().value?.profile.id)
+  }
+  if (failed) driveStatus = `${failed} Drive file${failed === 1 ? '' : 's'} could not be opened. Check the file type and ownership.`
+}
+
+async function saveWorkspaceFile(filename: string, source: string, existing?: DriveDocument) {
+  if (!driveConnected()) throw new Error('Reconnect Google Drive before saving.')
+  if (existing) return saveDriveDocument(existing, source)
+  driveFolder ??= await createDriveFolder()
+  return createDriveDocument(driveFolder, filename, source)
 }
 
 function releaseDriveEditor() {
@@ -169,8 +234,8 @@ function releaseDriveEditor() {
 }
 
 element('connect-drive').addEventListener('click', () => {
-  if (driveConnected() && driveFile && !releaseDriveEditor()) return
-  void runDriveAction(async () => {
+  if (driveConnected() && !releaseDriveEditor()) return
+  void runDriveAction('Loading Drive workspace…', async () => {
     if (!driveReady) {
       await prepareDrive()
       driveReady = true
@@ -178,35 +243,42 @@ element('connect-drive').addEventListener('click', () => {
       return
     }
     if (!driveConnected()) await connectDrive()
-    driveFile = driveFile ? await readDriveShorts(driveFile.id) : await findDriveShorts()
-    if (driveFile) openRoute()
-    else driveStatus = 'Choose an existing DFAB Shorts file or save a copy to My Drive.'
+    driveWorkspaceActive = true
+    await loadDriveWorkspace()
+    openRoute()
   })
 })
 
 element('choose-drive').addEventListener('click', () => {
-  void runDriveAction(async () => {
-    driveFile = await chooseDriveShorts()
-    if (driveFile) openRoute()
-    else driveStatus = 'Choose an existing DFAB Shorts file or save a copy to My Drive.'
+  void runDriveAction('Opening a file from Drive…', async () => {
+    const file = await chooseDriveDocument()
+    if (!file) return
+    const id = await installDriveDocument(file)
+    if (file.kind === 'profile') {
+      driveProfileId = id
+      openRoute()
+    } else if (location.hash === `#project/${id}`) openRoute()
+    else location.hash = `project/${id}`
   })
 })
 
-element('create-drive').addEventListener('click', () => {
-  const source = project?.imported?.design?.source
-  if (!source) return
-  void runDriveAction(async () => {
-    driveFile = await createDriveShorts(source)
-    openRoute()
+element('choose-drive-folder').addEventListener('click', () => {
+  void runDriveAction('Choosing a Drive folder…', async () => {
+    const folder = await chooseDriveFolder()
+    if (folder) driveFolder = folder
   })
 })
 
 element('disconnect-drive').addEventListener('click', () => {
   if (!releaseDriveEditor()) return
   disconnectDrive()
-  driveFile = undefined
+  driveWorkspaceActive = false
+  driveFolder = driveProfileId = undefined
+  drivePatterns.clear()
+  driveProfiles.clear()
   driveStatus = ''
   driveError = false
+  if (location.hash.startsWith('#project/drive-')) location.hash = 'projects'
   openRoute()
 })
 
@@ -214,15 +286,16 @@ element('sewing-guide').addEventListener('click', (event) => {
   const guide = event.currentTarget as HTMLAnchorElement
   if (new URL(guide.href).searchParams.get('storage') !== 'drive') return
   event.preventDefault()
-  if (!driveFile) return
+  const file = project && drivePatterns.get(project.id)?.file
+  if (!file) return
   if (!driveConnected()) {
     driveStatus = 'Reconnect Google Drive to edit this file.'
     renderProfiles()
     return
   }
-  if (driveEditor.src !== guide.href || driveEditorFile?.revision !== driveFile.revision) {
+  if (driveEditor.src !== guide.href || driveEditorFile?.revision !== file.revision) {
     if (!releaseDriveEditor()) return
-    driveEditorFile = driveFile
+    driveEditorFile = file
     driveEditor.src = guide.href
   }
   element('reconnect-drive').hidden = true
@@ -250,17 +323,23 @@ window.addEventListener('message', async (event) => {
   if (event.origin !== location.origin || event.source !== editorWindow || !editorWindow || !driveEditorDialog.open) return
   const { action, requestId, source } = event.data ?? {}
   if (!['dfab-drive-open', 'dfab-drive-save'].includes(action) || typeof requestId !== 'string') return
-  const reply = (data: { filename?: string; source?: string; error?: string } = {}) =>
+  const reply = (data: { filename?: string; source?: string; measurements?: string; error?: string } = {}) =>
     editorWindow.postMessage({ action: 'dfab-drive-response', requestId, ...data }, location.origin)
   const current = driveEditorFile
-  if (!current) return reply({ error: 'Connect Drive and reopen Shorts from DFAB.' })
-  if (action === 'dfab-drive-open') return reply({ filename: current.filename, source: current.source })
+  if (!current) return reply({ error: 'Connect Drive and reopen the pattern from DFAB.' })
+  if (action === 'dfab-drive-open') return reply({ filename: current.filename, source: current.source,
+    measurements: selectedProfile().id ? measurementFile(selectedProfile(), project?.imported?.design?.measurementKeys) : undefined })
   if (driveSaving || typeof source !== 'string') return reply({ error: 'The editor is already saving or did not prepare the file.' })
   driveSaving = true
   try {
-    const saved = await saveDriveShorts(current, source)
+    const saved = await saveDriveDocument(current, source)
     driveEditorFile = saved
-    driveFile = saved
+    const entry = drivePatterns.get(driveId(saved))
+    if (entry?.item.design) {
+      entry.file = saved
+      entry.item.design = { ...entry.item.design, source: saved.source }
+    }
+    await installDriveDocument(saved)
     reply()
     openRoute()
   } catch (error) {
@@ -298,7 +377,8 @@ try {
 }
 
 const emptyProfile: Profile = { id: '', name: '', measurements: {} }
-const selectedProfile = () => state.profiles.find(({ id }) => id === state.selectedId) ?? state.profiles[0] ?? emptyProfile
+const selectedProfile = () => (driveProfileId ? driveProfiles.get(driveProfileId)?.profile : undefined) ??
+  state.profiles.find(({ id }) => id === state.selectedId) ?? state.profiles[0] ?? emptyProfile
 const fitKey = () => `${project?.id}/${selectedProfile().id}`
 const fileStem = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'pattern'
 function importedProjectDetails(item: ImportedPattern): Project {
@@ -312,7 +392,7 @@ function importedProjectDetails(item: ImportedPattern): Project {
 }
 
 function projects(): Project[] {
-  return [...builtInProjects, ...importedPatterns.map(importedProjectDetails)]
+  return [...importedPatterns, ...[...drivePatterns.values()].map(({ item }) => item)].map(importedProjectDetails)
 }
 function piecesFor(item: ImportedPattern | undefined, profileId: string) {
   return item && Object.hasOwn(item.piecesByProfile, profileId) ? item.piecesByProfile[profileId] : undefined
@@ -320,6 +400,12 @@ function piecesFor(item: ImportedPattern | undefined, profileId: string) {
 
 function unsupportedMeasurements(item?: ImportedPattern) {
   return item?.design?.measurementKeys.filter((key) => !profileKeyForMeasurement(key)) ?? []
+}
+
+function blankDesign(design?: OpenSloperDesign) {
+  if (!design) return false
+  try { return !readSloperSource(design.source).objects.some((object) => object?.type === 'piece') }
+  catch { return false }
 }
 
 function saveLocal(key: string, value: unknown) {
@@ -344,22 +430,19 @@ function readiness(missing: number): string {
 }
 
 const library = element('project-library')
-const thumbnailDrafts = Object.fromEntries(builtInProjects.map((item) => [
-  item.id, item.draft!(sampleMeasurements, Object.fromEntries(item.options.map(({ id, initial }) => [id, initial]))).pieces,
-]))
 function renderLibrary() {
   const current = selectedProfile()
   const projectCard = (item: Project) => {
     const card = document.createElement('article')
     card.className = 'project-card card'
     const imported = piecesFor(item.imported, current.id)
-    const pieces = item.imported ? imported ?? Object.values(item.imported.piecesByProfile)[0] : thumbnailDrafts[item.id]
+    const pieces = imported ?? Object.values(item.imported?.piecesByProfile ?? {})[0]
     const missing = missingMeasurements(current, item.required).length + unsupportedMeasurements(item.imported).length
     const fixed = item.imported && !item.imported.design
     const ready = fixed ? Boolean(imported) : missing === 0
     const progress = fixed ? (ready ? 'SVG ready' : 'SVG needed') : readiness(missing)
     const title = escapeXML(item.title)
-    card.innerHTML = `<div class="project-art">${pieces ? patternThumbnail(pieces.slice(0, 2)) : ''}</div>
+    card.innerHTML = `${pieces ? `<div class="project-art">${patternThumbnail(pieces.slice(0, 2))}</div>` : ''}
     <div class="project-content"><div class="project-card-meta"><span>${item.category}</span><span id="status-${item.id}" class="readiness"></span></div>
       <h2>${title}</h2><p>${item.description}</p><a class="button secondary project-button" href="#project/${item.id}" aria-label="Open ${title}">Open project</a></div>`
     const indicator = card.querySelector('.readiness')!
@@ -367,16 +450,20 @@ function renderLibrary() {
     indicator.classList.toggle('ready', ready)
     return card
   }
-  library.replaceChildren(...(hostedBuild ? importedPatterns.map(importedProjectDetails) : projects()).map(projectCard))
-  element('library-empty').hidden = !hostedBuild || importedPatterns.length > 0
-  element('template-library').hidden = !hostedBuild
-  if (hostedBuild) element('template-cards').replaceChildren(...builtInProjects.map(projectCard))
+  const visible = projects().filter(({ imported }) => !imported?.linkedLocalDesign || ![...drivePatterns.values()].some(({ file }) => file.legacyShorts))
+  library.replaceChildren(...visible.map(projectCard))
+  element('library-empty').hidden = visible.length > 0
+  element('template-library').hidden = !browserEditor
 }
 
 function renderProfiles() {
   const current = selectedProfile()
+  const cloudPeople = [...driveProfiles.values()].map(({ profile }) => profile)
   for (const picker of document.querySelectorAll<HTMLSelectElement>('[data-profile-picker]')) {
-    picker.replaceChildren(...state.profiles.map(({ id, name }) => new Option(name, id)))
+    picker.replaceChildren(
+      ...cloudPeople.map(({ id, name }) => new Option(`${name} (Drive)`, id)),
+      ...state.profiles.map(({ id, name }) => new Option(name, id)),
+    )
     if (!current.id) picker.append(new Option('No saved profiles', ''))
     picker.value = current.id
     picker.disabled = !current.id
@@ -388,6 +475,8 @@ function renderProfiles() {
     estimateCount ? `${measurementSummary} · ${estimateCount} estimated` : measurementSummary
   for (const edit of document.querySelectorAll<HTMLButtonElement>('[data-edit-profile]')) edit.hidden = !current.id
   for (const download of document.querySelectorAll<HTMLButtonElement>('[data-export-profile]')) download.disabled = savedCount === 0
+  status('profile-import-status', profileImportStatus, profileImportError)
+  renderDriveControls()
   renderLibrary()
   if (project) {
     const missing = missingMeasurements(current, project.required)
@@ -404,8 +493,8 @@ function renderProfiles() {
     if (fixed || missing.length) {
       const list = document.createElement('p')
       list.textContent = fixed
-        ? (imported ? 'To change the fit, redraft in OpenSloper and replace this SVG.' : 'Import a full-scale SVG drafted for this person.')
-        : missing.map((key) => labels[key]).join(', ')
+        ? (imported ? 'Make an editable copy to work on this outline in OpenSloper.' : 'Choose the original profile or replace this with an editable design.')
+        : missing.map(measurementLabel).join(', ')
       target.append(list)
     }
     if (!fixed && project.required.some((key) => current.estimates?.includes(key))) {
@@ -418,20 +507,20 @@ function renderProfiles() {
       message.textContent = `This design uses measurement keys outside DFAB profiles: ${unsupported.join(', ')}.`
       target.append(message)
     }
-    element('design-actions').hidden = !project.imported
+    element('design-actions').hidden = !project.imported && !project.draft
     element('download-design').hidden = !project.imported?.design
     const button = element<HTMLButtonElement>('import-for-profile')
     const linked = project.imported?.linkedLocalDesign === true
     const linkButton = element<HTMLButtonElement>('link-local-design')
     const source = project.imported?.design?.source
-    const offeredDrive = Boolean(browserEditor && driveConfigured && source && matchesLocalShorts(source))
-    const usesDrive = Boolean(offeredDrive && driveFile)
-    renderDriveControls(offeredDrive)
+    const usesDrive = drivePatterns.has(project.id)
+    element('copy-to-drive').hidden = !driveWorkspaceActive || usesDrive || !source
     linkButton.hidden = usesDrive || (!linked && !(localWorkbench && source && matchesLocalShorts(source)))
     linkButton.disabled = Boolean(pendingDesign)
     linkButton.textContent = linked ? 'Unlink local file' : 'Link local file'
-    button.hidden = linked || usesDrive
-    button.textContent = project.imported?.design ? 'Replace design' : imported ? 'Replace SVG' : 'Import SVG'
+    button.hidden = linked
+    button.disabled = !project.imported && !draft
+    button.textContent = project.imported?.design ? 'Replace design' : imported || project.draft ? 'Make editable copy' : 'Replace with editable design'
     const editorStorage = usesDrive ? 'drive' : linked ? (localWorkbench ? 'file' : '') : (browserEditor && source ? 'browser' : '')
     status('local-design-status', pendingDesign ? 'Reading the design…' : designLoadError ||
       (editorStorage === 'drive' ? 'OpenSloper saves this design to your private Drive.' :
@@ -443,7 +532,9 @@ function renderProfiles() {
       guide.href = `.${localShorts.editor}index.html?${params}`
       guide.textContent = 'Edit in OpenSloper'
       const required = project.imported?.design?.measurementKeys
-      if (current.id) saveLocal(editorMeasurementsKey(current.id), required?.length ? measurementFile(current, required) : measurementFile(current))
+      if (current.id && !driveProfiles.has(current.id) && !usesDrive) {
+        saveLocal(editorMeasurementsKey(current.id), required?.length ? measurementFile(current, required) : measurementFile(current))
+      }
     } else {
       guide.href = project.guide
       guide.textContent = project.imported ? 'OpenSloper Design' : 'Sewing instructions'
@@ -494,7 +585,7 @@ async function draftForProfile(keepPreview = false) {
   const imported = piecesFor(project.imported, current.id)
   const design = project.imported?.design
   const missing = missingMeasurements(current, project.required)
-  if (design && !missing.length && !unsupportedMeasurements(project.imported).length) {
+  if (design && !blankDesign(design) && !missing.length && !unsupportedMeasurements(project.imported).length) {
     const request = new AbortController()
     pendingSloperDraft = request
     if (!keepPreview) renderPreview()
@@ -517,6 +608,7 @@ async function draftForProfile(keepPreview = false) {
       status('draft-error', error instanceof Error ? error.message : 'Check the profile measurements.', true)
     }
   }
+  if (project.draft) element<HTMLButtonElement>('import-for-profile').disabled = !draft
   updateOptionLabels()
   renderPreview()
   if (view === 'assembly') void generateFrames()
@@ -540,7 +632,7 @@ function renderFitControls() {
   loadFitOptions()
 }
 
-async function loadProjectDesign(item: ImportedPattern, storage: 'file' | 'browser' | 'drive') {
+async function loadProjectDesign(item: ImportedPattern, storage: 'file' | 'browser') {
   if (!item.design || pendingDesign) return
   const request = new AbortController()
   pendingDesign = request
@@ -561,11 +653,6 @@ async function loadProjectDesign(item: ImportedPattern, storage: 'file' | 'brows
         project = importedProjectDetails(updated)
         renderFitControls()
       }
-    } else if (storage === 'drive' && driveFile) {
-      const design = await inspectSloperDesign(driveFile.source, driveFile.filename, request.signal)
-      if (request.signal.aborted) return
-      project = importedProjectDetails({ ...item, design })
-      renderFitControls()
     } else {
       const edit = await readBrowserEdit(item.id, designBase(item))
       if (request.signal.aborted) return
@@ -586,14 +673,9 @@ async function loadProjectDesign(item: ImportedPattern, storage: 'file' | 'brows
   void draftForProfile()
 }
 
-async function offerShorts(open = false) {
+async function offerLocalShorts() {
   const findShorts = () => importedPatterns.find(({ design }) => design && matchesLocalShorts(design.source))
-  const existing = findShorts()
-  if (existing) {
-    if (open) location.hash = `project/${existing.id}`
-    return
-  }
-  if (!localWorkbench && !open) return
+  if (!localWorkbench || findShorts()) return
   let design
   let linkedLocalDesign: true | undefined
   if (localWorkbench) {
@@ -611,14 +693,9 @@ async function offerShorts(open = false) {
       }
     } catch { /* The template button reports the failure below. */ }
   }
-  if (!design) {
-    if (open) status('template-status', 'The Shorts template could not be opened. Try again.', true)
-    return
-  }
-  if (findShorts()) return
+  if (!design || findShorts()) return
   const id = `custom-${localShorts.identity}`
   saveImportedPattern({ id, title: localShorts.title, piecesByProfile: {}, design, linkedLocalDesign, designVersion: crypto.randomUUID() }, false)
-  if (open) location.hash = `project/${id}`
   if (location.hash === `#project/${id}`) openRoute()
   else renderLibrary()
 }
@@ -629,7 +706,7 @@ function openRoute(moveFocus = false) {
   pendingDesign = undefined
   designLoadError = ''
   cancelDraftRequest()
-  project = projects().find(({ id }) => location.hash === `#project/${id}`)
+  project = [...projects(), ...builtInProjects].find(({ id }) => location.hash === `#project/${id}`)
   element('home').hidden = Boolean(project)
   element('project').hidden = !project
   element('project-nav').setAttribute('aria-current', project ? 'false' : 'page')
@@ -646,9 +723,8 @@ function openRoute(moveFocus = false) {
   element('project-title').textContent = project.title
   element('project-description').textContent = project.description
   renderFitControls()
-  if (project.imported?.design && driveFile && matchesLocalShorts(project.imported.design.source)) void loadProjectDesign(project.imported, 'drive')
-  else if (project.imported?.linkedLocalDesign && localWorkbench) void loadProjectDesign(project.imported, 'file')
-  else if (project.imported?.design && browserEditor && !project.imported.linkedLocalDesign) void loadProjectDesign(project.imported, 'browser')
+  if (project.imported?.linkedLocalDesign && localWorkbench) void loadProjectDesign(project.imported, 'file')
+  else if (project.imported?.design && browserEditor && !project.imported.linkedLocalDesign && !drivePatterns.has(project.id)) void loadProjectDesign(project.imported, 'browser')
   else {
     renderProfiles()
     void draftForProfile()
@@ -697,16 +773,17 @@ function renderPreview() {
   if (!draft) {
     const missing = missingMeasurements(selectedProfile(), project.required).length + unsupportedMeasurements(project.imported).length
     const fixed = project.imported && !project.imported.design
+    const empty = blankDesign(project.imported?.design)
     canvas.innerHTML = '<div class="canvas-message"><strong></strong><p></p></div>'
-    canvas.querySelector('strong')!.textContent = pendingDesign ? 'Loading design…' : drafting ? 'Drafting pattern…' : fixed ? 'SVG needed' : missing ? 'Measurements needed' : 'Pattern unavailable'
+    canvas.querySelector('strong')!.textContent = pendingDesign ? 'Loading design…' : drafting ? 'Drafting pattern…' : fixed ? 'SVG needed' : empty ? 'No pattern pieces yet' : missing ? 'Measurements needed' : 'Pattern unavailable'
     canvas.querySelector('p')!.textContent = pendingDesign ? project.imported?.design?.filename ?? '' : drafting ? `Using ${selectedProfile().name}’s measurements.` : fixed
       ? 'Import an OpenSloper SVG to see the pattern for this profile.'
-      : missing ? 'See the fit profile for the measurements this pattern needs.' : 'Check the fit profile for drafting details.'
+      : empty ? 'Open the editor to draw your first piece.' : missing ? 'See the fit profile for the measurements this pattern needs.' : 'Check the fit profile for drafting details.'
     return
   }
   if (view === 'pattern') {
     canvas.innerHTML = piece ? previewSVG(piece) : fullPatternSVG(draft.pieces, false, project.title, project.columns)
-    let description = `${draft.pieces.length} pattern pieces`
+    let description = `${draft.pieces.length} pattern piece${draft.pieces.length === 1 ? '' : 's'}`
     if (piece) {
       const bounds = pieceBounds(piece)
       description = `${cutInstructions(piece)} · ${Math.round(bounds.maxX - bounds.minX)} × ${Math.round(bounds.maxY - bounds.minY)} mm`
@@ -770,12 +847,12 @@ function openProfileEditor(profile?: Profile) {
   editingProfile = profile
   editingUnit = state.unit
   const required = project?.required ?? []
-  const keys = [...new Set([...required, ...allMeasurementKeys])]
+  const keys = [...new Set([...required, ...allMeasurementKeys, ...Object.keys(profile?.measurements ?? {})])]
   element('profile-title').textContent = profile ? `Edit ${profile.name}’s measurements` : 'Add a person'
   element('profile-context').textContent = project ? `Fields marked “Needed” are still missing for ${project.title}. You can save a partial profile.` : 'Save the measurements you have. You can fill in the rest later.'
   profileName.value = profile?.name ?? ''
   element('measurement-fields').innerHTML = keys.map((key) => `<div class="field">
-    <label for="measure-${key}">${labels[key]}</label><div class="field-input"><input type="number" id="measure-${key}" name="${key}" inputmode="decimal" min="0" step="any" placeholder="—" /><span aria-hidden="true" data-unit-label></span></div>
+    <label for="measure-${key}">${escapeXML(measurementLabel(key))}</label><div class="field-input"><input type="number" id="measure-${key}" name="${key}" inputmode="decimal" min="0" step="any" placeholder="—" /><span aria-hidden="true" data-unit-label></span></div>
     ${required.includes(key) && !isValidMeasurement(profile?.measurements[key]) ? '<small class="required-field">Needed</small>' : ''}
     ${profile?.estimates?.includes(key) ? '<small class="required-field">Estimated</small>' : ''}</div>`).join('')
   for (const key of keys) {
@@ -793,25 +870,45 @@ function updateEditorUnits() {
   for (const label of element('measurement-fields').querySelectorAll('[data-unit-label]')) label.textContent = editingUnit
 }
 
-function openImport(item?: ImportedPattern) {
+function openImport(item?: ImportedPattern, template?: typeof templates[string], convert = false) {
   importedProject = item
-  importName.value = item?.title ?? ''
-  importName.readOnly = Boolean(item)
+  importTemplate = template
+  convertLegacyOutline = convert
+  importName.value = item?.title ?? template?.title ?? (convert ? project?.title ?? '' : '')
+  importName.readOnly = Boolean(item) && !convert
   importFile.value = ''
-  const profile = selectedProfile()
-  const fixed = item && !item.design
-  importFile.accept = fixed ? '.svg,image/svg+xml' : item?.design ? '.sloper' : '.sloper,.svg,image/svg+xml'
-  element('import-file-label').textContent = fixed ? 'OpenSloper SVG' : item?.design ? 'OpenSloper design (.sloper)' : 'OpenSloper file (.sloper or SVG)'
-  element('import-title').textContent = item?.design ? 'Replace OpenSloper design' : item && piecesFor(item, profile.id) ? 'Replace this profile’s SVG' : item ? 'Import SVG' : 'Add a pattern'
-  element('import-context').textContent = item?.design ? 'The new design redraws with any saved profile.' : fixed ? `This size will be saved for ${profile.name}.` : 'Use an editable design or add a full-scale cut outline.'
+  importFile.accept = '.sloper,.svg,image/svg+xml'
+  importFile.required = !template && !convert
+  element('import-file-label').closest('label')!.hidden = !importFile.required
+  element('import-file-label').textContent = 'Pattern file (.sloper or SVG)'
+  element('import-title').textContent = convert ? 'Make editable copy' : template ? 'Start a project' : item ? 'Replace design' : 'Add a pattern'
+  element('import-context').textContent = driveWorkspaceActive
+    ? 'The editable design will be saved as a .sloper file in Drive.'
+    : 'The editable design will be saved in this browser.'
   const exampleLink = `<a href="${OPEN_SLOPER_EXAMPLES}" target="_blank" rel="noreferrer">Download an example design</a>.`
-  element('import-note').innerHTML = fixed ? 'In OpenSloper, create the pieces and export an SVG at actual size.'
-    : item?.design ? 'Save your edits as a .sloper file in OpenSloper, then choose the file here.'
-      : `A .sloper file redraws from your profile. An SVG keeps one size. ${exampleLink}`
-  saveImport.textContent = item?.design ? 'Replace design' : fixed ? 'Import SVG' : 'Import pattern'
+  element('import-note').innerHTML = convert
+    ? 'The selected size becomes an editable outline. It keeps its current dimensions.'
+    : template ? 'Edit the design in OpenSloper after creating it.'
+      : `A .sloper file keeps its formulas. A full-scale SVG becomes an editable outline at its current size. ${exampleLink}`
+  saveImport.textContent = template || convert ? 'Create project' : item ? 'Replace design' : 'Import pattern'
   status('import-error', '')
   importDialog.showModal()
-  if (item) importFile.focus()
+  if (item && importFile.required) importFile.focus()
+}
+
+async function saveProject(title: string, design: OpenSloperDesign, previous?: ImportedPattern) {
+  if (driveWorkspaceActive) {
+    const file = await saveWorkspaceFile(`${title}.sloper`, design.source, previous ? drivePatterns.get(previous.id)?.file : undefined)
+    return installDriveDocument(file)
+  }
+  const id = previous?.id ?? `custom-${crypto.randomUUID()}`
+  saveImportedPattern({ id, title, design, piecesByProfile: {}, designVersion: crypto.randomUUID() }, Boolean(previous))
+  return id
+}
+
+function openProject(id: string) {
+  if (location.hash === `#project/${id}`) openRoute()
+  else location.hash = `project/${id}`
 }
 
 function download(name: string, contents: BlobPart, mime: string) {
@@ -824,7 +921,8 @@ function download(name: string, contents: BlobPart, mime: string) {
 }
 
 for (const picker of document.querySelectorAll<HTMLSelectElement>('[data-profile-picker]')) picker.addEventListener('change', () => {
-  state.selectedId = picker.value
+  driveProfileId = driveProfiles.has(picker.value) ? picker.value : undefined
+  if (!driveProfileId) state.selectedId = picker.value
   saveState()
   renderProfiles()
   loadFitOptions()
@@ -837,15 +935,55 @@ for (const button of document.querySelectorAll('[data-export-profile]')) button.
   const profile = selectedProfile()
   download(`${fileStem(profile.name)}.slm`, measurementFile(profile), 'application/json')
 })
+const profileFile = element<HTMLInputElement>('profile-file')
+element('import-profile').addEventListener('click', () => profileFile.click())
+profileFile.addEventListener('change', async () => {
+  const file = profileFile.files?.[0]
+  if (!file) return
+  const button = element<HTMLButtonElement>('import-profile')
+  button.disabled = true
+  profileImportError = false
+  profileImportStatus = 'Reading the measurement file…'
+  renderProfiles()
+  try {
+    if (file.size > 2_000_000 || !/\.slm$/i.test(file.name)) throw new Error('Choose an OpenSloper .slm profile under 2 MB.')
+    const profile = readMeasurementFile(await file.text(), crypto.randomUUID(), file.name)
+    if (driveWorkspaceActive) {
+      driveProfileId = await installDriveDocument(await saveWorkspaceFile(`${profile.name}.slm`, measurementFile(profile)))
+    } else {
+      state.profiles.push(profile)
+      state.selectedId = profile.id
+      saveState()
+    }
+    profileImportStatus = driveWorkspaceActive ? 'Profile saved to Drive.' : 'Profile imported.'
+  } catch (error) {
+    profileImportError = true
+    profileImportStatus = error instanceof Error ? error.message : 'The profile could not be imported.'
+  } finally {
+    button.disabled = false
+    profileFile.value = ''
+    renderProfiles()
+  }
+})
 
 element('add-pattern').addEventListener('click', () => openImport())
-element('start-shorts-template').addEventListener('click', () => {
-  status('template-status', 'Loading Shorts…')
-  void offerShorts(true).finally(() => {
-    if (location.hash.startsWith('#project/')) status('template-status', '')
+for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-template]')) {
+  button.addEventListener('click', () => openImport(undefined, templates[button.dataset.template!]))
+}
+element('import-for-profile').addEventListener('click', () => {
+  const item = project?.imported
+  const convert = Boolean(item && !item.design && piecesFor(item, selectedProfile().id) || !item && draft)
+  openImport(item, undefined, convert)
+})
+element('copy-to-drive').addEventListener('click', () => {
+  const design = project?.imported?.design
+  const title = project?.title
+  if (!title || !design) return
+  void runDriveAction('Saving the editable pattern to Drive…', async () => {
+    const id = await saveProject(title, design)
+    openProject(id)
   })
 })
-element('import-for-profile').addEventListener('click', () => openImport(project?.imported))
 element('download-design').addEventListener('click', () => {
   const design = project?.imported?.design
   if (design) download(design.filename, design.source, 'application/json')
@@ -866,36 +1004,42 @@ element('link-local-design').addEventListener('click', () => {
 for (const id of ['cancel-import', 'close-import']) element(id).addEventListener('click', () => importDialog.close())
 element('import-form').addEventListener('submit', async (event) => {
   event.preventDefault()
+  if (saveImport.disabled) return
   const file = importFile.files?.[0]
   const title = importName.value.trim()
   const current = importedProject
-  const profile = selectedProfile()
-  if (!file || !title) {
-    status('import-error', 'Enter a project name and select an OpenSloper file.', true)
+  const template = importTemplate
+  const convert = convertLegacyOutline
+  if (!title || (!file && !template && !convert)) {
+    status('import-error', 'Enter a project name and choose a pattern file.', true)
     return
   }
   saveImport.disabled = true
   try {
-    if (file.size > 2_000_000) throw new Error('Choose an OpenSloper file under 2 MB.')
-    const extension = file.name.split('.').at(-1)?.toLowerCase()
-    const nativeDesign = extension === 'sloper'
-    if ((extension !== 'svg' && !nativeDesign) || (current && nativeDesign !== Boolean(current.design))) {
-      throw new Error(current?.design ? 'Choose an OpenSloper .sloper design.' : current ? 'Choose a full-scale OpenSloper SVG.' : 'Choose a .sloper design or a full-scale OpenSloper SVG.')
-    }
-    const source = await file.text()
-    const design = nativeDesign ? await inspectSloperDesign(source, file.name) : undefined
-    const piecesByProfile = nativeDesign ? {} : { ...current?.piecesByProfile, [profile.id]: importOpenSloperSVG(source) }
-    if (!importDialog.open || importFile.files?.[0] !== file) return
-    const id = current?.id ?? `custom-${crypto.randomUUID()}`
-    const updated: ImportedPattern = { id, title, piecesByProfile, design, designVersion: design ? crypto.randomUUID() : undefined }
-    saveImportedPattern(updated, Boolean(current))
+    let source: string
+    if (convert) {
+      const pieces = current ? piecesFor(current, selectedProfile().id) : draft?.pieces
+      if (!pieces) throw new Error('Choose the profile with the original outline.')
+      source = createEditableDesign(pieces)
+    } else if (template) {
+      if (template.path) {
+        const response = await fetch(template.path)
+        if (!response.ok) throw new Error('The template could not be opened. Try again.')
+        source = await response.text()
+      } else source = createEditableDesign()
+    } else if (file && file.size <= 2_000_000) {
+      const extension = file.name.split('.').at(-1)?.toLowerCase()
+      if (extension !== 'sloper' && extension !== 'svg') throw new Error('Choose a .sloper design or a full-scale OpenSloper SVG.')
+      const contents = await file.text()
+      source = extension === 'svg' ? createEditableDesign(importOpenSloperSVG(contents)) : contents
+    } else throw new Error('Choose a pattern file under 2 MB.')
+    const design = await inspectSloperDesign(source, `${title}.sloper`)
+    if (!importDialog.open || importFile.files?.[0] !== file || importedProject !== current || importTemplate !== template) return
+    const id = await saveProject(title, design, convert ? undefined : current)
     importDialog.close()
-    if (location.hash === `#project/${id}`) openRoute()
-    else location.hash = `#project/${id}`
+    openProject(id)
   } catch (error) {
-    if (importDialog.open && importFile.files?.[0] === file) {
-      status('import-error', error instanceof Error ? error.message : 'The OpenSloper file could not be imported.', true)
-    }
+    if (importDialog.open) status('import-error', error instanceof Error ? error.message : 'The pattern could not be saved.', true)
   } finally {
     saveImport.disabled = false
   }
@@ -910,7 +1054,7 @@ element('units').addEventListener('click', (event) => {
   editingUnit = next
   updateEditorUnits()
 })
-profileForm.addEventListener('submit', (event) => {
+profileForm.addEventListener('submit', async (event) => {
   event.preventDefault()
   const name = profileName.value.trim()
   if (!name) {
@@ -919,13 +1063,13 @@ profileForm.addEventListener('submit', (event) => {
     return
   }
   const measurements: Measurements = {}
-  for (const key of allMeasurementKeys) {
-    const input = element<HTMLInputElement>(`measure-${key}`)
+  for (const input of element('measurement-fields').querySelectorAll<HTMLInputElement>('input')) {
+    const key = input.name
     input.removeAttribute('aria-invalid')
     if (!input.value.trim() && !input.validity.badInput) continue
     const mm = toMillimeters(input.value, editingUnit)
     if (!isValidMeasurement(mm)) {
-      status('profile-error', `Enter a valid positive value for ${labels[key].toLowerCase()}, or leave it blank.`, true)
+      status('profile-error', `Enter a valid positive value for ${measurementLabel(key).toLowerCase()}, or leave it blank.`, true)
       input.setAttribute('aria-invalid', 'true')
       input.focus()
       return
@@ -935,8 +1079,22 @@ profileForm.addEventListener('submit', (event) => {
   const id = editingProfile?.id ?? crypto.randomUUID()
   const estimates = editingProfile?.estimates?.filter((key) => measurements[key] === editingProfile?.measurements[key])
   const updated: Profile = { id, name, measurements, ...(estimates?.length ? { estimates } : {}) }
-  state.profiles = editingProfile ? state.profiles.map((existing) => existing.id === id ? updated : existing) : [...state.profiles, updated]
-  state.selectedId = id
+  if (driveWorkspaceActive) {
+    const save = element<HTMLButtonElement>('save-profile')
+    save.disabled = true
+    try {
+      const file = await saveWorkspaceFile(`${name}.slm`, measurementFile(updated), driveProfiles.get(id)?.file)
+      driveProfileId = await installDriveDocument(file)
+    } catch (error) {
+      status('profile-error', error instanceof Error ? error.message : 'The profile could not be saved to Drive.', true)
+      return
+    } finally {
+      save.disabled = false
+    }
+  } else {
+    state.profiles = editingProfile ? state.profiles.map((existing) => existing.id === id ? updated : existing) : [...state.profiles, updated]
+    state.selectedId = id
+  }
   state.unit = editingUnit
   saveState()
   profileDialog.close()
@@ -1006,4 +1164,4 @@ element('download-test').addEventListener('click', () => {
 
 window.addEventListener('hashchange', () => openRoute(true))
 openRoute()
-void offerShorts()
+void offerLocalShorts()

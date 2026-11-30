@@ -167,10 +167,11 @@ export default defineConfig(({ command, mode }) => {
   const estimates = mode !== 'hosted' && existsSync(localEstimates)
     ? JSON.stringify(JSON.parse(readFileSync(localEstimates, 'utf8')))
     : 'undefined'
+  const pickerKey = mode === 'hosted' ? '' : loadEnv(mode, process.cwd(), 'DFAB_LOCAL_GOOGLE_PICKER_KEY').DFAB_LOCAL_GOOGLE_PICKER_KEY ?? ''
 
   return {
     base: './',
-    define: { __DFAB_LOCAL_ESTIMATES__: estimates },
+    define: { __DFAB_LOCAL_ESTIMATES__: estimates, __DFAB_LOCAL_PICKER_KEY__: JSON.stringify(pickerKey) },
     server: { fs: { deny } },
     plugins: [
       {

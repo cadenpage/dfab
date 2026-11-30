@@ -75,7 +75,7 @@ select { appearance: none; padding-right: 35px; background: #ffffff url("data:im
 .text-button { padding: 3px 0; border: 0; background: transparent; color: var(--accent); font-size: .875rem; font-weight: 650; text-decoration: underline; }
 .template-library { margin-top: 16px; }
 .template-library summary { color: var(--accent); font-size: .9rem; font-weight: 650; cursor: pointer; }
-.template-library .project-library, #start-shorts-template { margin-top: 12px; }
+.template-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .print-setup { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 19px 21px; margin-top: 22px; scroll-margin-top: 14px; }
 .print-setup p { line-height: 1.45; color: var(--muted); margin-block: 5px; }
 .print-actions, .download-actions { display: flex; gap: 9px; align-items: end; flex-wrap: wrap; }

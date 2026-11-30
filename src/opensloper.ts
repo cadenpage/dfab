@@ -1,9 +1,10 @@
 import svgpath from 'svgpath'
-import { isValidMeasurement } from './draft.ts'
+import { isValidMeasurement, toMillimeters } from './draft.ts'
 import type { PatternPiece } from './draft.ts'
 import { distanceToSegment, flattenOutline, pointBounds } from './geometry.ts'
 import type { PathOp, Point } from './geometry.ts'
 import { localShorts, matchesLocalShorts } from './local-design.ts'
+import { isMeasurementKey } from './profiles.ts'
 import type { Profile } from './profiles.ts'
 
 export const OPEN_SLOPER_DESIGN = 'https://www.opensloper.com/design/'
@@ -55,18 +56,46 @@ const defaultMeasurementKeys = Object.values(measurementNames).map(([key]) => ke
 const profileKeys = new Map(Object.entries(measurementNames).map(([profileKey, [key]]) => [key, profileKey]))
 profileKeys.set('waist', 'waist')
 profileKeys.set('hip', 'seat')
+for (const key of Object.keys(measurementNames)) profileKeys.set(key.toLowerCase(), key)
+const estimateLabel = 'Estimated. '
 
 export function profileKeyForMeasurement(key: string): string | undefined {
-  return profileKeys.get(key.toLowerCase())
+  const normalized = key.toLowerCase()
+  return profileKeys.get(normalized) ?? (isMeasurementKey(normalized) ? normalized : undefined)
 }
 
-export function measurementFile(profile: Profile, keys = defaultMeasurementKeys): string {
-  const measurements = keys.flatMap((key) => {
+export function measurementFile(profile: Profile, keys?: string[]): string {
+  const storedKeys = Object.keys(profile.measurements).filter((key) => !Object.hasOwn(measurementNames, key))
+  const measurements = (keys ?? [...defaultMeasurementKeys, ...storedKeys]).flatMap((key) => {
     const profileKey = profileKeyForMeasurement(key)
-    const value = profileKey ? profile.measurements[profileKey] : undefined
-    return profileKey && isValidMeasurement(value) ? [{ key, value, description: measurementNames[profileKey][1] }] : []
+    const value = profileKey && Object.hasOwn(profile.measurements, profileKey) ? profile.measurements[profileKey] : undefined
+    if (!profileKey || !isValidMeasurement(value)) return []
+    const description = (Object.hasOwn(measurementNames, profileKey) ? measurementNames[profileKey][1] : key.replaceAll('_', ' '))
+    return [{ key, value, description: profile.estimates?.includes(profileKey) ? estimateLabel + description : description }]
   })
   return JSON.stringify({ format: 'measurements', version: 1, units: 'mm', name: profile.name, measurements }, null, 2) + '\n'
+}
+
+export function readMeasurementFile(source: string, id: string, filename: string): Profile {
+  let contents
+  try { contents = JSON.parse(source) } catch { throw new Error('Choose a valid OpenSloper .slm profile.') }
+  const { format, version, units, name, measurements } = contents ?? {}
+  if (format !== 'measurements' || version !== 1 || !['mm', 'cm', 'in'].includes(units) || !Array.isArray(measurements)) {
+    throw new Error('Choose a valid OpenSloper .slm profile.')
+  }
+  const values = new Map<string, number>()
+  const estimates = new Set<string>()
+  for (const measurement of measurements) {
+    const key = typeof measurement?.key === 'string' ? profileKeyForMeasurement(measurement.key) : undefined
+    if (!key || typeof measurement.value !== 'number') continue
+    const mm = units === 'mm' ? measurement.value : toMillimeters(measurement.value, units)
+    if (!isValidMeasurement(mm)) continue
+    values.set(key, mm)
+    if (typeof measurement.description === 'string' && measurement.description.startsWith(estimateLabel)) estimates.add(key)
+    else estimates.delete(key)
+  }
+  const title = typeof name === 'string' && name.trim() ? name.trim() : filename.replace(/\.slm$/i, '')
+  return { id, name: title.slice(0, 60), measurements: Object.fromEntries(values), ...(estimates.size ? { estimates: [...estimates] } : {}) }
 }
 
 export function readSloperSource(source: string): SloperSource {
@@ -75,8 +104,58 @@ export function readSloperSource(source: string): SloperSource {
   if (!design || design.format !== 'pattern' || !Number.isInteger(design.version) || !Array.isArray(design.objects)) {
     throw new Error('Choose an OpenSloper .sloper design file.')
   }
-  if (!design.objects.some((object) => object?.type === 'piece')) throw new Error('Create at least one piece in OpenSloper before importing the design.')
   return design
+}
+
+export function createEditableDesign(pieces: readonly PatternPiece[] = []): string {
+  const objects: SloperSource['objects'] = []
+  const pieceNames = new Set<string>()
+  let nextId = 1
+  for (const piece of pieces) {
+    const boundary = flattenOutline(piece.outline)
+    const points = boundary.map(({ x, y }) => ({
+      name: `DFAB_P${nextId}`, id: nextId++, type: 'freePoint', x: x.toFixed(3), y: y.toFixed(3),
+    }))
+    const edges = points.map(({ id }, index) => ({
+      name: `DFAB_E${nextId}`, id: nextId++, type: 'line', start: id, end: points[(index + 1) % points.length].id, role: 'outline',
+    }))
+    const notches = piece.notches.map((notch) => {
+      let nearest = 0
+      let distance = Infinity
+      for (const [index, point] of boundary.entries()) {
+        const candidate = distanceToSegment(notch, point, boundary[(index + 1) % boundary.length])
+        if (candidate < distance) { distance = candidate; nearest = index }
+      }
+      const start = boundary[nearest]
+      const end = boundary[(nearest + 1) % boundary.length]
+      const dx = end.x - start.x
+      const dy = end.y - start.y
+      const length = Math.hypot(dx, dy)
+      const position = ((notch.x - start.x) * dx + (notch.y - start.y) * dy) / length
+      return { edge: edges[nearest].id, position: String(Math.max(0, Math.min(length, position))) }
+    })
+    const fold = piece.cutOnFold
+    const foldIndex = fold ? boundary.findIndex((point, index) => {
+      const end = boundary[(index + 1) % boundary.length]
+      const near = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y) < 0.4
+      return (near(fold[0], point) && near(fold[1], end)) || (near(fold[1], point) && near(fold[0], end))
+    }) : -1
+    const grain = piece.grainline
+    const grainline = grain && { angle: String(Math.atan2(grain[1].y - grain[0].y, grain[1].x - grain[0].x) * 180 / Math.PI) }
+    const label = piece.label.replace(/[^a-z0-9_]+/gi, '_').slice(0, 60)
+    const base = /^[a-z]/i.test(label) && !/^dfab_[pe]\d+$/i.test(label) ? label : `Piece_${nextId}`
+    let name = base
+    for (let suffix = 2; pieceNames.has(name.toLowerCase()); suffix++) name = `${base}_${suffix}`
+    pieceNames.add(name.toLowerCase())
+    const outline = {
+      id: nextId++, type: 'piece', name, path: edges.map(({ id }) => ({ edge: id, reversed: false })),
+      allowance: '0', cut: { count: piece.quantity ?? 1, mirrored: piece.mirrored }, notches,
+      ...(grainline && { grainline }), ...(foldIndex >= 0 && { foldEdge: edges[foldIndex].id }),
+    }
+    objects.push(...points, ...edges, outline)
+  }
+  return JSON.stringify({ format: 'pattern', version: 1, units: 'mm', identity: crypto.randomUUID(),
+    nextId, measurementFile: '', variables: [], objects })
 }
 
 function shortsVariables(design: SloperSource) {

@@ -6,6 +6,7 @@ export type ProfileState = { selectedId: string; unit: Unit; profiles: Profile[]
 export const STORAGE_KEY = 'dfab.profiles.v1'
 export const LEGACY_STORAGE_KEY = 'selvedge.profiles.v1'
 export const CADEN_ESTIMATES_KEY = 'dfab.caden-estimates.v1'
+export const isMeasurementKey = (key: string) => /^[a-z][a-z0-9_]{0,79}$/i.test(key)
 const initialState = (): ProfileState => ({ selectedId: 'caden', unit: 'in', profiles: [{ id: 'caden', name: 'Caden', measurements: {} }] })
 export function addCadenEstimates(state: ProfileState, estimatesInches: Record<string, number>): ProfileState {
   return { ...state, profiles: state.profiles.map((profile) => {
@@ -39,12 +40,10 @@ export function readProfileState(json: string | null, blankSlate = false): Profi
     for (const profile of profiles) {
       if (!profile || typeof profile.id !== 'string' || !profile.id || ids.has(profile.id) ||
           typeof profile.name !== 'string' || !profile.name.trim() || !profile.measurements || typeof profile.measurements !== 'object') continue
-      const measurements = Object.fromEntries(allMeasurementKeys.flatMap((key) => {
-        const value = profile.measurements[key]
-        return isValidMeasurement(value) ? [[key, value]] : []
-      }))
+      const measurements = Object.fromEntries(Object.entries(profile.measurements)
+        .flatMap(([key, value]) => isMeasurementKey(key) && isValidMeasurement(value) ? [[key, value] as const] : []))
       const estimates = Array.isArray(profile.estimates)
-        ? allMeasurementKeys.filter((key) => Object.hasOwn(measurements, key) && profile.estimates.includes(key)) : []
+        ? Object.keys(measurements).filter((key) => profile.estimates.includes(key)) : []
       ids.add(profile.id)
       saved.push({ id: profile.id, name: profile.name.trim().slice(0, 60), measurements, ...(estimates.length ? { estimates } : {}) })
     }

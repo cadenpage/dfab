@@ -8,7 +8,7 @@ import { compactFrameLayout, exportFrames, exportJointTests, exportSegment } fro
 import { buildFrame, buildJointCoupon, FRAME_HEIGHT, fromInt, JOINT_CLEARANCES, PRINT_LIMIT, segmentDimensions, splitFrameTurns } from '../src/frame.ts'
 import { distanceToSegment, flattenOutline, pointBounds } from '../src/geometry.ts'
 import { addCadenEstimates, missingMeasurements, readProfileState } from '../src/profiles.ts'
-import { draftingSource, measurementFile, profileKeyForMeasurement, readImportedPatterns,
+import { createEditableDesign, draftingSource, measurementFile, profileKeyForMeasurement, readImportedPatterns, readMeasurementFile,
   readSloperSource, readSVGPath, sloperFitControls } from '../src/opensloper.ts'
 import { P1S_PRINT_AREA, PLATE_SPACING } from '../src/plates.ts'
 
@@ -60,12 +60,21 @@ test('OpenSloper imports preserve designs, and drafting sends values under the d
   const item = { id: 'custom-00000000-0000-0000-0000-000000000001', title: 'Skirt', piecesByProfile: {}, design }
   assert.deepEqual(readImportedPatterns(JSON.stringify([item])), [item])
   assert.equal(readSloperSource(source).objects.length, 1)
-  assert.throws(() => readSloperSource('{"format":"pattern","version":1,"objects":[]}'), /Create at least one piece/)
+  assert.deepEqual(readSloperSource(createEditableDesign()).objects, [])
   assert.equal(profileKeyForMeasurement('high_hip_circumference'), 'hips')
-  assert.equal(profileKeyForMeasurement('ankle_circumference'), undefined)
+  assert.equal(profileKeyForMeasurement('ankle_circumference'), 'ankle_circumference')
   const profile = { id: 'caden', name: 'Caden', measurements: { waist: 812.8, hips: 900, seat: 1012 } }
   const { measurements } = JSON.parse(measurementFile(profile, design.measurementKeys))
   assert.deepEqual(measurements.map(({ key, value }) => [key, value]), [['waist', 812.8], ['hip_circumference', 1012]])
+})
+
+test('an .slm profile restores custom measurement keys and estimated values', () => {
+  const profile = { id: 'drive-profile', name: 'Caden', measurements: { waist: 812.8, sleeve_bend: 100.5 }, estimates: ['waist'] }
+  const restored = readMeasurementFile(measurementFile(profile), profile.id, 'Caden.slm')
+  assert.deepEqual(restored, profile)
+  const browser = readProfileState(JSON.stringify({ profiles: [restored] }), true)
+  assert.deepEqual(browser.profiles[0], profile)
+  assert.deepEqual(JSON.parse(measurementFile(restored, ['sleeve_bend'])).measurements.map(({ value }) => value), [100.5])
 })
 
 test('editable shorts apply all four inch-based controls to the authored formulas in a single draft', () => {
