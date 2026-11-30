@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#285b8f" />
+    <meta name="description" content="Draft made-to-measure sewing patterns and make 3D-printed tracing frames." />
+    <title>DFAB · Sewing projects</title>
+    <script id="open-built-workbench">
+      if (location.protocol === 'file:') location.replace(new URL('./dist/index.html' + location.hash, location.href));
+    </script>
+  </head>
+  <body>
+    <header class="masthead">
+      <div class="shell masthead-inner">
+        <a class="wordmark" href="#projects">DFAB</a>
+        <nav aria-label="Main navigation"><a href="#projects" id="project-nav">Projects</a><a href="#print-setup">Print setup</a></nav>
+      </div>
+    </header>
+
+    <main class="shell">
+      <div id="home">
+        <section class="intro home-intro" aria-labelledby="home-title">
+          <div><h1 id="home-title">Sewing projects</h1><p>Choose a pattern and a person to draft it to their measurements.</p></div>
+          <div class="intro-actions"><a class="guide-link" href="https://www.opensloper.com/design/" target="_blank" rel="noreferrer">Draft in OpenSloper</a><button class="button primary" type="button" id="add-pattern">Add pattern</button></div>
+        </section>
+        <div class="library">
+          <div>
+            <div class="project-library" id="project-library" aria-label="Available projects"></div>
+            <p class="profile-note" id="library-empty" hidden>No saved projects. Add a pattern or browse the templates.</p>
+            <details class="template-library" id="template-library" hidden>
+              <summary>Browse pattern templates</summary>
+              <button class="button secondary" id="start-shorts-template" type="button">Start editable Shorts</button>
+              <p class="form-status" id="template-status" role="status" hidden></p>
+              <div class="project-library" id="template-cards" aria-label="Pattern templates"></div>
+            </details>
+          </div>
+          <aside class="card people" aria-labelledby="people-title">
+            <div class="section-head"><h2 id="people-title">People profiles</h2></div>
+            <label for="home-profile">Active profile</label>
+            <select id="home-profile" data-profile-picker></select>
+            <p class="profile-note" id="home-profile-note"></p>
+            <div class="profile-actions"><button type="button" class="button secondary" data-edit-profile>Edit measurements</button><button type="button" class="text-button" data-add-profile>Add a person</button></div>
+            <button class="text-button export-profile" type="button" data-export-profile>Export OpenSloper measurements (.slm)</button>
+          </aside>
+        </div>
+      </div>
+
+      <div id="project" hidden>
+        <section class="intro project-intro" aria-labelledby="project-title">
+          <div><a class="back-link" href="#projects">All projects</a><h1 id="project-title" tabindex="-1"></h1><p id="project-description"></p></div>
+          <a class="guide-link" id="sewing-guide" target="_blank" rel="noreferrer">Sewing instructions</a>
+        </section>
+        <div class="workspace">
+          <aside class="card fitting" aria-labelledby="fit-title">
+            <h2 id="fit-title">Fit profile</h2>
+            <label for="project-profile">Draft for</label>
+            <select id="project-profile" data-profile-picker></select>
+            <div class="requirement-status" role="status" id="requirement-status"></div>
+            <div class="profile-actions"><button type="button" class="button secondary" data-edit-profile>Edit measurements</button><button type="button" class="text-button" data-add-profile>Add a person</button></div>
+            <button class="text-button export-profile" type="button" data-export-profile>Export OpenSloper measurements (.slm)</button>
+            <div class="design-actions" id="design-actions" hidden>
+              <button class="button secondary" type="button" id="import-for-profile">Import SVG</button>
+              <button class="text-button" type="button" id="download-design" hidden>Download editable design</button>
+              <button class="text-button" type="button" id="link-local-design" hidden>Link local file</button>
+            </div>
+            <p class="form-status" id="local-design-status" role="status" hidden></p>
+            <section class="drive-controls" id="drive-controls" aria-label="Google Drive" hidden>
+              <button class="button secondary" type="button" id="connect-drive">Connect Google Drive</button>
+              <button class="text-button" type="button" id="choose-drive" hidden>Choose Shorts file</button>
+              <button class="text-button" type="button" id="create-drive" hidden>Save a copy to Drive</button>
+              <button class="text-button" type="button" id="disconnect-drive" hidden>Disconnect Drive</button>
+              <p class="form-status" id="drive-status" role="status" hidden></p>
+            </section>
+            <div class="fit-options" id="fit-options" hidden></div>
+            <p class="form-status" id="draft-error" role="status" hidden></p>
+          </aside>
+
+          <div class="work-area">
+            <section class="card preview" aria-labelledby="preview-title">
+              <div class="preview-head">
+                <div class="section-head">
+                  <h2 id="preview-title">Pattern preview</h2>
+                  <div class="segmented" id="views" aria-label="Preview view">
+                    <button type="button" data-view="pattern" aria-pressed="true">Pattern</button>
+                    <button type="button" data-view="assembly" aria-pressed="false">Assembly</button>
+                  </div>
+                </div>
+                <div id="pieces" class="piece-tabs" aria-label="Pattern piece"></div>
+              </div>
+              <div class="canvas" id="canvas" aria-busy="false"></div>
+              <div class="preview-footer" id="preview-footer" hidden></div>
+            </section>
+
+            <section class="download-panel card" aria-labelledby="download-title">
+              <div><h2 id="download-title">Download files</h2><small id="frame-description" aria-live="polite">Full-scale SVG · P1S tracing frames</small></div>
+              <div class="download-actions">
+                <div class="select-control"><label for="plate-layout">Layout priority</label><select id="plate-layout"><option value="balanced">Fewer links</option><option value="plates">Fewer plates</option></select></div>
+                <button class="button secondary" type="button" id="download-svg">Download SVG</button>
+                <button class="button primary" type="button" id="download-stl">Download STL ZIP</button>
+              </div>
+              <p class="form-status" id="frame-status" role="status" hidden></p>
+            </section>
+          </div>
+        </div>
+      </div>
+
+      <section class="card print-setup" id="print-setup" aria-labelledby="print-title">
+        <div><h2 id="print-title">P1S print setup</h2><p>Print the joint tests and choose the smallest clearance that fits by hand.</p><small>1.5 mm thick · 220 × 220 mm maximum per segment · import in millimeters</small></div>
+        <div class="print-actions">
+          <div class="select-control"><label for="clearance">Clearance per side</label><select id="clearance"></select></div>
+          <button class="button secondary" id="download-test" type="button">Download joint tests</button>
+          <p class="form-status" id="joint-status" role="status" hidden></p>
+        </div>
+      </section>
+      <footer>Drafted with <a href="https://freesewing.dev/" target="_blank" rel="noreferrer">FreeSewing</a>. Profiles are stored in this browser. <a href="./privacy.html" id="privacy-link" hidden>Privacy</a></footer>
+      <p class="form-status" id="storage-status" role="status" hidden></p>
+    </main>
+
+    <dialog id="drive-editor-dialog" aria-label="Edit Drive Shorts in OpenSloper">
+      <header class="drive-editor-header">
+        <button class="button secondary" id="close-drive-editor" type="button">Back to DFAB</button>
+        <button class="text-button" id="reconnect-drive" type="button" hidden>Reconnect Google Drive</button>
+        <span class="form-status" id="drive-editor-status" role="status"></span>
+      </header>
+      <iframe id="drive-editor" title="OpenSloper editor" referrerpolicy="no-referrer"></iframe>
+    </dialog>
+
+    <dialog id="profile-dialog" aria-labelledby="profile-title">
+      <form id="profile-form" novalidate>
+        <header class="dialog-heading"><div><h2 id="profile-title">Edit measurements</h2><p id="profile-context"></p></div><button class="dialog-close" type="button" id="close-profile" aria-label="Close profile">×</button></header>
+        <div class="dialog-fields">
+          <label class="name-field">Name <input id="profile-name" name="name" required maxlength="60" autocomplete="off" /></label>
+          <div class="measurement-toolbar">
+            <a class="guide-link" href="https://freesewing.eu/docs/measurements/" target="_blank" rel="noreferrer">Measurement guide</a>
+            <div class="segmented" id="units" aria-label="Measurement units"><button type="button" data-unit="in" aria-pressed="true">in</button><button type="button" data-unit="cm" aria-pressed="false">cm</button></div>
+          </div>
+          <div class="field-grid" id="measurement-fields"></div>
+        </div>
+        <div class="dialog-footer"><p class="form-status" id="profile-error" role="alert" hidden></p><button class="button secondary" type="button" id="cancel-profile">Cancel</button><button class="button primary" type="submit" id="save-profile">Save profile</button></div>
+      </form>
+    </dialog>
+    <dialog id="import-dialog" aria-labelledby="import-title">
+      <form id="import-form">
+        <header class="dialog-heading"><div><h2 id="import-title">Add a pattern</h2><p id="import-context"></p></div><button class="dialog-close" type="button" id="close-import" aria-label="Close import">×</button></header>
+        <div class="dialog-fields">
+          <label class="name-field">Project name <input id="import-name" name="title" required maxlength="100" autocomplete="off" /></label>
+          <label class="name-field import-file-label"><span id="import-file-label">OpenSloper file</span> <input id="import-file" type="file" accept=".sloper,.svg,image/svg+xml" required /></label>
+          <p class="profile-note" id="import-note"></p>
+        </div>
+        <div class="dialog-footer"><p class="form-status" id="import-error" role="alert" hidden></p><button class="button secondary" type="button" id="cancel-import">Cancel</button><button class="button primary" type="submit" id="save-import">Import pattern</button></div>
+      </form>
+    </dialog>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,287 @@
+import svgpath from 'svgpath'
+import { isValidMeasurement } from './draft.ts'
+import type { PatternPiece } from './draft.ts'
+import { distanceToSegment, flattenOutline, pointBounds } from './geometry.ts'
+import type { PathOp, Point } from './geometry.ts'
+import { localShorts, matchesLocalShorts } from './local-design.ts'
+import type { Profile } from './profiles.ts'
+
+export const OPEN_SLOPER_DESIGN = 'https://www.opensloper.com/design/'
+export const OPEN_SLOPER_EXAMPLES = 'https://docs.opensloper.com/getting-started/examples/'
+export type OpenSloperDesign = { source: string; filename: string; measurementKeys: string[] }
+export type ImportedPattern = {
+  id: string; title: string; piecesByProfile: Record<string, PatternPiece[]>
+  design?: OpenSloperDesign; designVersion?: string; linkedLocalDesign?: true
+}
+type SloperPiece = { type: 'piece'; id: number; cut?: { count?: number; mirrored?: boolean }; foldEdge?: number }
+type SloperVariable = { name: string; formula: string | number }
+type SloperSource = {
+  format: 'pattern'; version: number; units?: 'mm' | 'cm' | 'in'; objects: ({ type: string } | SloperPiece)[]
+  variables?: SloperVariable[]; measurementFile?: string; view?: unknown; identity?: string
+}
+
+const legOpeningId = 'leg_opening_adjustment'
+const shortsPieceIds: Record<string, string> = { 29: 'front', 42: 'back', 54: 'waistband' }
+const shortsAdjustments = [
+  { id: 'inseam', label: 'Inseam length', min: -50.8, max: 127, showTotal: true,
+    hint: 'Finished length from crotch to hem.' },
+  { id: 'seat_ease', label: 'Seat ease', min: -50.8, max: 76.2, showTotal: true,
+    hint: 'Extra circumference at the seat.' },
+  { id: 'rise_ease', label: 'Crotch rise', min: -38.1, max: 38.1, showTotal: false,
+    hint: 'A positive adjustment lowers the crotch and increases the rise.' },
+  { id: legOpeningId, label: 'Leg opening', min: -25.4, max: 25.4, showTotal: false,
+    hint: 'Change the circumference of each finished leg opening.' },
+]
+
+const measurementNames: Record<string, [string, string]> = {
+  waist: ['waist_circumference', 'Waist circumference'],
+  hips: ['high_hip_circumference', 'Circumference at the top of the hip bones'],
+  seat: ['hip_circumference', 'Circumference at the fullest part of the seat'],
+  seatBack: ['hip_back_arc', 'Seat across the back, side to side'],
+  upperLeg: ['thigh_circumference', 'Upper leg circumference'],
+  knee: ['knee_circumference', 'Knee circumference'],
+  waistToHips: ['waist_to_high_hip', 'Waist to the top of the hip bone'],
+  waistToSeat: ['waist_to_hip_side', 'Waist to the fullest part of the seat, at the side'],
+  waistToUpperLeg: ['waist_to_upper_leg', 'Waist to upper leg'],
+  waistToKnee: ['waist_to_knee', 'Waist to knee'],
+  crotchDepth: ['rise', 'Crotch depth measured sitting'],
+  crossSeam: ['crotch_length', 'Front waist through the crotch to back waist'],
+  crossSeamFront: ['crotch_length_front', 'Front waist to crotch point'],
+  chest: ['bust_circumference', 'Chest circumference'],
+  hpsToWaistBack: ['neck_side_to_waist_back', 'Shoulder point at the side of the neck to the back waist'],
+}
+
+const defaultMeasurementKeys = Object.values(measurementNames).map(([key]) => key)
+const profileKeys = new Map(Object.entries(measurementNames).map(([profileKey, [key]]) => [key, profileKey]))
+profileKeys.set('waist', 'waist')
+profileKeys.set('hip', 'seat')
+
+export function profileKeyForMeasurement(key: string): string | undefined {
+  return profileKeys.get(key.toLowerCase())
+}
+
+export function measurementFile(profile: Profile, keys = defaultMeasurementKeys): string {
+  const measurements = keys.flatMap((key) => {
+    const profileKey = profileKeyForMeasurement(key)
+    const value = profileKey ? profile.measurements[profileKey] : undefined
+    return profileKey && isValidMeasurement(value) ? [{ key, value, description: measurementNames[profileKey][1] }] : []
+  })
+  return JSON.stringify({ format: 'measurements', version: 1, units: 'mm', name: profile.name, measurements }, null, 2) + '\n'
+}
+
+export function readSloperSource(source: string): SloperSource {
+  let design: SloperSource
+  try { design = JSON.parse(source) } catch { throw new Error('Choose a valid OpenSloper .sloper design.') }
+  if (!design || design.format !== 'pattern' || !Number.isInteger(design.version) || !Array.isArray(design.objects)) {
+    throw new Error('Choose an OpenSloper .sloper design file.')
+  }
+  if (!design.objects.some((object) => object?.type === 'piece')) throw new Error('Create at least one piece in OpenSloper before importing the design.')
+  return design
+}
+
+function shortsVariables(design: SloperSource) {
+  const variables = new Map<string, SloperVariable>()
+  if (Array.isArray(design.variables)) {
+    for (const variable of design.variables) {
+      if (typeof variable?.name === 'string' && (typeof variable.formula === 'string' || typeof variable.formula === 'number')) {
+        variables.set(variable.name.toLowerCase(), variable)
+      }
+    }
+  }
+  if (!variables.has(legOpeningId)) return []
+  return shortsAdjustments.flatMap((adjustment) => {
+    const variable = variables.get(adjustment.id)
+    return variable ? [{ adjustment, variable }] : []
+  })
+}
+
+function authoredLength(formula: SloperVariable['formula'], units: SloperSource['units']): number | undefined {
+  const literal = /^([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*(mm|cm|in)?$/i.exec(String(formula).trim())
+  if (!literal) return
+  const unit = literal[2]?.toLowerCase() ?? units ?? 'mm'
+  const value = Number(literal[1]) * ({ mm: 1, cm: 10, in: 25.4 }[unit] ?? NaN)
+  return Number.isFinite(value) ? value : undefined
+}
+
+export function sloperFitControls(design?: OpenSloperDesign) {
+  if (!design) return []
+  try {
+    const source = readSloperSource(design.source)
+    return shortsVariables(source).map(({ adjustment: { showTotal, ...adjustment }, variable }) => ({
+      ...adjustment, unit: 'length' as const, initial: 0, step: 6.35,
+      authoredMm: showTotal ? authoredLength(variable.formula, source.units) : undefined,
+    }))
+  } catch {
+    return []
+  }
+}
+
+export function draftingSource(source: string, offsets: Readonly<Record<string, number>> = {}) {
+  const { view, ...design } = readSloperSource(source)
+  for (const { adjustment, variable } of shortsVariables(design)) {
+    const offset = offsets[adjustment.id] ?? 0
+    if (offset === 0) continue
+    if (!(offset >= adjustment.min && offset <= adjustment.max)) throw new Error(`${adjustment.label} adjustment is outside the displayed range.`)
+    variable.formula = `(${variable.formula}) + (${offset}mm)`
+  }
+  return JSON.stringify({ ...design, measurementFile: '' })
+}
+
+export async function refreshLocalShorts(design?: OpenSloperDesign, signal?: AbortSignal): Promise<OpenSloperDesign> {
+  const response = await fetch(localShorts.endpoint, { cache: 'no-store', signal, redirect: 'error' })
+  if (!response.ok || response.headers.get(localShorts.header) !== localShorts.filename) {
+    throw new Error('DFAB could not read the linked Shorts file. Make sure the file is available on this Mac.')
+  }
+  const source = await response.text()
+  if (!matchesLocalShorts(source)) throw new Error('The linked file does not contain the Shorts design.')
+  return source === design?.source && design.filename === localShorts.filename ? design : inspectSloperDesign(source, localShorts.filename, signal)
+}
+
+export async function inspectSloperDesign(source: string, filename: string, signal?: AbortSignal): Promise<OpenSloperDesign> {
+  const clean = draftingSource(source)
+  const { withOpenSloper } = await import('./opensloper-engine.ts')
+  const measurementKeys = await withOpenSloper(clean, async (call) => {
+    const { missing } = await call('missing_measurements') as { missing?: { key: string }[] }
+    if (!Array.isArray(missing) || missing.some((item) => typeof item?.key !== 'string')) {
+      throw new Error('OpenSloper could not identify the design’s measurements.')
+    }
+    return [...new Set(missing.map(({ key }) => key))]
+  }, signal)
+  return { source, filename, measurementKeys }
+}
+
+export async function draftSloperDesign(design: OpenSloperDesign, profile: Profile, signal: AbortSignal, offsets: Readonly<Record<string, number>>): Promise<PatternPiece[]> {
+  const { withOpenSloper } = await import('./opensloper-engine.ts')
+  return withOpenSloper(draftingSource(design.source, offsets), async (call) => {
+    if (design.measurementKeys.length) {
+      await call('use_measurements', { text: measurementFile(profile, design.measurementKeys) })
+      const { missing } = await call('missing_measurements') as { missing?: { key: string }[] }
+      if (missing?.length) throw new Error(`Measurements still needed: ${missing.map(({ key }) => key.replaceAll('_', ' ')).join(', ')}.`)
+    }
+    const { blocked, problems } = await call('evaluate')
+    if (typeof blocked === 'number' && blocked > 0) {
+      const issue = Array.isArray(problems) && problems.find((entry) => typeof entry?.message === 'string')
+      throw new Error(issue?.message ?? 'Some pattern objects could not be drafted. Check the Problems tab in OpenSloper.')
+    }
+    const { svg } = await call('render')
+    if (typeof svg !== 'string') throw new Error('OpenSloper could not draw this design.')
+    return importOpenSloperSVG(svg, readSloperSource(design.source))
+  }, signal)
+}
+
+function absoluteMillimeters(text: string | null) {
+  const match = /^([\d.]+)\s*(mm|cm|in|pt)$/i.exec(text?.trim() ?? '')
+  if (!match) return NaN
+  return Number(match[1]) * ({ mm: 1, cm: 10, in: 25.4, pt: 25.4 / 72 }[match[2].toLowerCase()] ?? NaN)
+}
+
+export function readSVGPath(data: string, transforms: string[], scaleX: number, scaleY: number): PathOp[] {
+  const path = svgpath(data).abs().unshort().unarc()
+  if ((path as typeof path & { err?: string }).err) throw new Error('A cutting path contains invalid SVG geometry.')
+  for (const transform of transforms) path.transform(transform)
+  path.scale(scaleX, scaleY)
+  const operations: PathOp[] = []
+  path.iterate((segment, _index, x, y) => {
+    switch (segment[0]) {
+      case 'M': operations.push({ type: 'move', to: { x: segment[1], y: segment[2] } }); break
+      case 'L': operations.push({ type: 'line', to: { x: segment[1], y: segment[2] } }); break
+      case 'H': operations.push({ type: 'line', to: { x: segment[1], y } }); break
+      case 'V': operations.push({ type: 'line', to: { x, y: segment[1] } }); break
+      case 'C': operations.push({ type: 'curve', cp1: { x: segment[1], y: segment[2] }, cp2: { x: segment[3], y: segment[4] }, to: { x: segment[5], y: segment[6] } }); break
+      case 'Q': {
+        const [, cx, cy, endX, endY] = segment
+        operations.push({ type: 'curve', cp1: { x: x + (cx - x) * 2 / 3, y: y + (cy - y) * 2 / 3 },
+          cp2: { x: endX + (cx - endX) * 2 / 3, y: endY + (cy - endY) * 2 / 3 }, to: { x: endX, y: endY } })
+        break
+      }
+      case 'Z': operations.push({ type: 'close' }); break
+      default: throw new Error('A cutting path uses an unsupported SVG command.')
+    }
+  })
+  if (operations.length > 16_000 || operations.some((op) => 'to' in op && ![op.to, ...('cp1' in op ? [op.cp1, op.cp2] : [])].every(validPoint))) {
+    throw new Error('A path exceeds the import limits for coordinates or detail.')
+  }
+  return operations
+}
+
+const validPoint = (point: Point) => Number.isFinite(point?.x) && Number.isFinite(point?.y) && Math.abs(point.x) <= 50_000 && Math.abs(point.y) <= 50_000
+const closes = (element: Element) => /z\s*$/i.test(element.getAttribute('d') ?? '')
+
+/** Extract geometry only. SVG styles, scripts, links, and embedded images are never rendered. */
+export function importOpenSloperSVG(svg: string, design?: SloperSource): PatternPiece[] {
+  if (svg.length > 2_000_000 || /<!DOCTYPE/i.test(svg)) throw new Error('Choose an SVG under 2 MB exported from OpenSloper.')
+  const document = new DOMParser().parseFromString(svg, 'image/svg+xml')
+  const root = document.documentElement
+  if (root.localName !== 'svg' || root.namespaceURI !== 'http://www.w3.org/2000/svg') throw new Error('The file is not a valid SVG.')
+  const width = absoluteMillimeters(root.getAttribute('width'))
+  const height = absoluteMillimeters(root.getAttribute('height'))
+  const viewBox = root.getAttribute('viewBox')?.trim().split(/[\s,]+/).map(Number) ?? []
+  if (viewBox.length !== 4 || viewBox.some((value) => !Number.isFinite(value)) ||
+      ![width, height, viewBox[2], viewBox[3]].every((value) => value > 0)) {
+    throw new Error('Export a full-size SVG with physical dimensions and a viewBox.')
+  }
+  const scaleX = width / viewBox[2]
+  const scaleY = height / viewBox[3]
+  if (Math.abs(scaleX / scaleY - 1) > 0.001 && root.getAttribute('preserveAspectRatio') !== 'none') {
+    throw new Error('The SVG page and viewBox have different proportions. Export again at actual size.')
+  }
+  const read = (element: Element) => {
+    const transforms: string[] = []
+    for (let node: Element | null = element; node; node = node.parentElement) {
+      const transform = node.getAttribute('transform')
+      if (transform) transforms.push(transform)
+    }
+    return readSVGPath(element.getAttribute('d') ?? '', transforms, scaleX, scaleY)
+  }
+  const layoutCuts = [...root.querySelectorAll('g[data-name] > g.cut > path, g[data-name] > g[data-layer][class="cut"] > path')].filter(closes)
+  // OpenSloper Design writes named closed paths for pieces and open paths for drafting edges.
+  const designCuts = [...root.children].filter((element) => element.localName === 'path' && element.hasAttribute('data-name') && element.hasAttribute('data-id') && closes(element))
+  const cuts = layoutCuts.length ? layoutCuts : designCuts
+  if (!cuts.length) throw new Error('No closed cutting outlines found. Make OpenSloper pieces before exporting the SVG.')
+  if (cuts.length > 50) throw new Error('Import up to 50 pieces at a time. Remove duplicate copies from the layout before exporting.')
+  const sourcePieces = new Map(design?.objects.filter((item): item is SloperPiece => item?.type === 'piece')
+    .map((item) => [String(item.id), item]))
+  return cuts.map((element, index) => {
+    const group = layoutCuts.length ? element.parentElement!.parentElement : null
+    const label = (group ?? element).getAttribute('data-name')?.trim().slice(0, 100) || `Piece ${index + 1}`
+    const outline = read(element)
+    const boundary = flattenOutline(outline)
+    const bounds = pointBounds(boundary)
+    if (bounds.maxX - bounds.minX > 5000 || bounds.maxY - bounds.minY > 5000) throw new Error(`“${label}” is over 5 meters long. Check the export scale.`)
+    const seam = group?.querySelector('g.seam > path')
+    const markPaths = group ? [...group.querySelectorAll('g.marks > path')] : [...root.children].filter((node) => node.localName === 'path' && node.hasAttribute('data-marks') && node.getAttribute('data-id') === element.getAttribute('data-id'))
+    const guides = markPaths.map(read)
+    const notches = guides.flatMap((ops) => ops.flatMap((op) => op.type === 'move' && boundary.some((point, i) =>
+      distanceToSegment(op.to, point, boundary[(i + 1) % boundary.length]) < 0.4,
+    ) ? [op.to] : []))
+    const details = sourcePieces.get(element.getAttribute('data-id') ?? '')
+    const foldId = details?.foldEdge
+    const fold = Number.isInteger(foldId) ? [...root.children].find((node) =>
+      node.localName === 'path' && node.getAttribute('data-id') === String(foldId) && node.hasAttribute('data-name')) : undefined
+    const foldOps = fold ? read(fold) : []
+    const [a, b] = foldOps
+    const cutOnFold: PatternPiece['cutOnFold'] = foldOps.length === 2 && a.type === 'move' && b.type === 'line' ? [a.to, b.to] : undefined
+    const count = details?.cut?.count
+    const linkedPieceId = design?.identity === localShorts.identity ? shortsPieceIds[element.getAttribute('data-id') ?? ''] : undefined
+    return { id: linkedPieceId ?? `piece-${index + 1}`, label, outline, seam: seam ? read(seam) : undefined, guides, notches, cutOnFold,
+      quantity: typeof count === 'number' && Number.isInteger(count) && count > 0 ? count : undefined,
+      mirrored: details?.cut?.mirrored === true }
+  })
+}
+
+export function readImportedPatterns(json: string | null): ImportedPattern[] {
+  try {
+    const value: unknown = JSON.parse(json ?? '[]')
+    if (!Array.isArray(value)) return []
+    return value.filter((item): item is ImportedPattern => item && /^custom-[a-f\d-]{36}$/.test(item.id) &&
+      typeof item.title === 'string' && item.title.length > 0 && item.title.length <= 100 && item.piecesByProfile &&
+      (!item.design || (typeof item.design.source === 'string' && typeof item.design.filename === 'string' &&
+        Array.isArray(item.design.measurementKeys) && item.design.measurementKeys.every((key: unknown) => typeof key === 'string'))) &&
+      Object.values(item.piecesByProfile).every((pieces) => Array.isArray(pieces) && pieces.length > 0 && pieces.every((piece) => {
+        try {
+          const boundary = flattenOutline(piece.outline)
+          return /^piece-\d+$/.test(piece.id) && typeof piece.label === 'string' && Array.isArray(piece.notches) && boundary.every(validPoint)
+        } catch { return false }
+      })))
+  } catch { return [] }
+}

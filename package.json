@@ -1,0 +1,40 @@
+{
+  "name": "sewing-workbench",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "build:hosted": "tsc --noEmit && vite build --mode hosted --outDir dist-hosted",
+    "preview": "vite preview",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@freesewing/albert": "4.10.2",
+    "@freesewing/config": "4.10.2",
+    "@freesewing/core": "4.10.2",
+    "@freesewing/i18n": "4.10.2",
+    "@freesewing/models": "4.10.2",
+    "@freesewing/plugin-path-utils": "4.10.2",
+    "@freesewing/plugin-ringsector": "4.10.2",
+    "@freesewing/plugin-transform": "4.10.2",
+    "@freesewing/shale": "4.10.2",
+    "@freesewing/snapseries": "4.10.2",
+    "@jscad/modeling": "^2.12.0",
+    "@jscad/stl-serializer": "^2.1.0",
+    "clipper-lib": "^6.4.2",
+    "fflate": "^0.8.2",
+    "poly2tri": "^1.5.0",
+    "svgpath": "^2.6.0"
+  },
+  "devDependencies": {
+    "@types/clipper-lib": "^6.4.0",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.3",
+    "vite-plugin-singlefile": "^2.3.4"
+  }
+}

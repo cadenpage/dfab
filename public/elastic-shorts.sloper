@@ -1,0 +1,559 @@
+{
+  "format": "pattern",
+  "version": 1,
+  "units": "mm",
+  "notes": "DFAB Shorts. An editable pull-on shorts starter with separate mirrored front and back panels, a full elastic waistband, and no pockets. Load a DFAB .slm to draft it. The waist, seat, seat back, upper leg and sitting crotch depth drive the default draft. Adjust inseam, leg_opening_adjustment, seat_ease or rise_ease in Variables. The default design uses a 10 mm seam allowance and a 20 mm turn-up hem. Cut the waistband on the short fold edge. Use a test garment to check fit. Inspired by the full-elastic configuration of FreeSewing Shale by Jonathan Haas (https://freesewing.eu/docs/designs/shale/).",
+  "measurementFile": "",
+  "identity": "bdbc8618-2e50-43ad-a247-78ebb783a18e",
+  "nextId": 57,
+  "variables": [
+    {
+      "id": 1,
+      "name": "inseam",
+      "formula": "130",
+      "description": "Finished inseam from crotch to hem fold, in mm."
+    },
+    {
+      "id": 2,
+      "name": "leg_opening_adjustment",
+      "formula": "0",
+      "description": "Add this much to the finished circumference of each leg opening. Try 25.4 for one inch."
+    },
+    {
+      "id": 3,
+      "name": "seat_ease",
+      "formula": "70",
+      "description": "Extra room around the seat, also used for the stretch-free opening."
+    },
+    {
+      "id": 4,
+      "name": "thigh_ease",
+      "formula": "35",
+      "description": "Minimum extra room around one thigh at the crotch line."
+    },
+    {
+      "id": 5,
+      "name": "rise_ease",
+      "formula": "5",
+      "description": "Extra vertical room between the waistband and crotch."
+    },
+    {
+      "id": 6,
+      "name": "elastic_width",
+      "formula": "38",
+      "description": "Width of the elastic. This controls the casing height."
+    },
+    {
+      "id": 7,
+      "name": "seam_allowance",
+      "formula": "10",
+      "description": "Normal seam allowance."
+    },
+    {
+      "id": 8,
+      "name": "hem_allowance",
+      "formula": "20",
+      "description": "Turn-up allowance below the finished leg opening."
+    },
+    {
+      "id": 9,
+      "name": "casing_height",
+      "formula": "{6} + 4",
+      "description": "Finished waistband height including room for the elastic."
+    },
+    {
+      "id": 10,
+      "name": "half_seat_with_ease",
+      "formula": "(max(@hip_circumference, @waist_circumference) + {3}) / 2",
+      "description": "Width of both panels added together at the seat line."
+    },
+    {
+      "id": 11,
+      "name": "back_seat_width",
+      "formula": "{10} * max(0.40, min(0.65, @hip_back_arc / @hip_circumference))",
+      "description": "Back panel takes its share from the seat back arc."
+    },
+    {
+      "id": 12,
+      "name": "front_seat_width",
+      "formula": "{10} - {11}",
+      "description": "The remainder of the half seat is on the front panel."
+    },
+    {
+      "id": 13,
+      "name": "combined_crotch_extension",
+      "formula": "max(80, @thigh_circumference + {4} - {10})",
+      "description": "Total extension of the crotch points beyond the two center lines."
+    },
+    {
+      "id": 14,
+      "name": "crotch_level",
+      "formula": "max(160, @rise - {9} + {5})",
+      "description": "Crotch level measured from the seam joining waistband to panels."
+    },
+    {
+      "id": 15,
+      "name": "hem_inset",
+      "formula": "max(-0.6 * {1}, min(0.6 * {1}, 15 - {2} / 2))",
+      "description": "Each inside hem is moved in by this amount. A positive opening adjustment reduces the inset."
+    },
+    {
+      "id": 16,
+      "name": "hem_level",
+      "formula": "{14} + sqrt({1} * {1} - {15} * {15})",
+      "description": "The hem moves vertically to maintain the requested inseam as its width changes."
+    }
+  ],
+  "objects": [
+    {
+      "id": 17,
+      "type": "freePoint",
+      "name": "Front_side_waist",
+      "x": "0",
+      "y": "0"
+    },
+    {
+      "id": 18,
+      "type": "freePoint",
+      "name": "Front_center_waist",
+      "x": "0 + {12}",
+      "y": "20"
+    },
+    {
+      "id": 19,
+      "type": "freePoint",
+      "name": "Front_seat",
+      "x": "0 + {12}",
+      "y": "0.63 * {14}"
+    },
+    {
+      "id": 20,
+      "type": "freePoint",
+      "name": "Front_fork",
+      "x": "0 + {12} + {13} * 0.37",
+      "y": "{14}"
+    },
+    {
+      "id": 21,
+      "type": "freePoint",
+      "name": "Front_inner_hem",
+      "x": "0 + {12} + {13} * 0.37 - {15}",
+      "y": "{16}"
+    },
+    {
+      "id": 22,
+      "type": "freePoint",
+      "name": "Front_outer_hem",
+      "x": "0",
+      "y": "{16}"
+    },
+    {
+      "id": 23,
+      "type": "curve",
+      "name": "Front_waist",
+      "start": 17,
+      "end": 18,
+      "length1": "{12} * 0.35",
+      "angle1": "0",
+      "length2": "{12} * 0.30",
+      "angle2": "180",
+      "role": "outline"
+    },
+    {
+      "id": 24,
+      "type": "line",
+      "name": "Front_center",
+      "start": 18,
+      "end": 19,
+      "role": "outline"
+    },
+    {
+      "id": 25,
+      "type": "curve",
+      "name": "Front_crotch",
+      "start": 19,
+      "end": 20,
+      "length1": "{14} * 0.23",
+      "angle1": "270",
+      "length2": "({13} * 0.37) * 0.65",
+      "angle2": "180",
+      "role": "outline"
+    },
+    {
+      "id": 26,
+      "type": "line",
+      "name": "Front_inseam",
+      "start": 20,
+      "end": 21,
+      "role": "outline"
+    },
+    {
+      "id": 27,
+      "type": "line",
+      "name": "Front_hem",
+      "start": 21,
+      "end": 22,
+      "role": "outline"
+    },
+    {
+      "id": 28,
+      "type": "line",
+      "name": "Front_outseam",
+      "start": 17,
+      "end": 22,
+      "role": "outline"
+    },
+    {
+      "id": 29,
+      "type": "piece",
+      "name": "Front",
+      "path": [
+        {
+          "edge": 23,
+          "reversed": false
+        },
+        {
+          "edge": 24,
+          "reversed": false
+        },
+        {
+          "edge": 25,
+          "reversed": false
+        },
+        {
+          "edge": 26,
+          "reversed": false
+        },
+        {
+          "edge": 27,
+          "reversed": false,
+          "allowance": "{8}",
+          "allowanceEnd": "mirror"
+        },
+        {
+          "edge": 28,
+          "reversed": true
+        }
+      ],
+      "allowance": "{7}",
+      "grainline": {
+        "angle": "90"
+      },
+      "notches": [
+        {
+          "edge": 28,
+          "position": "0.52 * {14}"
+        }
+      ],
+      "cut": {
+        "count": 2,
+        "mirrored": true
+      }
+    },
+    {
+      "id": 30,
+      "type": "freePoint",
+      "name": "Back_side_waist",
+      "x": "{12} + {13} * 0.37 + 100",
+      "y": "0"
+    },
+    {
+      "id": 31,
+      "type": "freePoint",
+      "name": "Back_center_waist",
+      "x": "{12} + {13} * 0.37 + 100 + {11}",
+      "y": "-45"
+    },
+    {
+      "id": 32,
+      "type": "freePoint",
+      "name": "Back_seat",
+      "x": "{12} + {13} * 0.37 + 100 + {11}",
+      "y": "0.63 * {14}"
+    },
+    {
+      "id": 33,
+      "type": "freePoint",
+      "name": "Back_fork",
+      "x": "{12} + {13} * 0.37 + 100 + {11} + {13} * 0.63",
+      "y": "{14}"
+    },
+    {
+      "id": 34,
+      "type": "freePoint",
+      "name": "Back_inner_hem",
+      "x": "{12} + {13} * 0.37 + 100 + {11} + {13} * 0.63 - {15}",
+      "y": "{16}"
+    },
+    {
+      "id": 35,
+      "type": "freePoint",
+      "name": "Back_outer_hem",
+      "x": "{12} + {13} * 0.37 + 100",
+      "y": "{16}"
+    },
+    {
+      "id": 36,
+      "type": "curve",
+      "name": "Back_waist",
+      "start": 30,
+      "end": 31,
+      "length1": "{11} * 0.35",
+      "angle1": "0",
+      "length2": "{11} * 0.30",
+      "angle2": "180",
+      "role": "outline"
+    },
+    {
+      "id": 37,
+      "type": "line",
+      "name": "Back_center",
+      "start": 31,
+      "end": 32,
+      "role": "outline"
+    },
+    {
+      "id": 38,
+      "type": "curve",
+      "name": "Back_crotch",
+      "start": 32,
+      "end": 33,
+      "length1": "{14} * 0.23",
+      "angle1": "270",
+      "length2": "({13} * 0.63) * 0.65",
+      "angle2": "180",
+      "role": "outline"
+    },
+    {
+      "id": 39,
+      "type": "line",
+      "name": "Back_inseam",
+      "start": 33,
+      "end": 34,
+      "role": "outline"
+    },
+    {
+      "id": 40,
+      "type": "line",
+      "name": "Back_hem",
+      "start": 34,
+      "end": 35,
+      "role": "outline"
+    },
+    {
+      "id": 41,
+      "type": "line",
+      "name": "Back_outseam",
+      "start": 30,
+      "end": 35,
+      "role": "outline"
+    },
+    {
+      "id": 42,
+      "type": "piece",
+      "name": "Back",
+      "path": [
+        {
+          "edge": 36,
+          "reversed": false
+        },
+        {
+          "edge": 37,
+          "reversed": false
+        },
+        {
+          "edge": 38,
+          "reversed": false
+        },
+        {
+          "edge": 39,
+          "reversed": false
+        },
+        {
+          "edge": 40,
+          "reversed": false,
+          "allowance": "{8}",
+          "allowanceEnd": "mirror"
+        },
+        {
+          "edge": 41,
+          "reversed": true
+        }
+      ],
+      "allowance": "{7}",
+      "grainline": {
+        "angle": "90"
+      },
+      "notches": [
+        {
+          "edge": 41,
+          "position": "0.52 * {14}"
+        }
+      ],
+      "cut": {
+        "count": 2,
+        "mirrored": true
+      }
+    },
+    {
+      "id": 43,
+      "type": "freePoint",
+      "name": "Band_top_at_fold",
+      "x": "0",
+      "y": "{16} + 100"
+    },
+    {
+      "id": 44,
+      "type": "freePoint",
+      "name": "Band_top_at_seam",
+      "x": "{23}.length + {36}.length",
+      "y": "{16} + 100"
+    },
+    {
+      "id": 45,
+      "type": "freePoint",
+      "name": "Band_bottom_at_seam",
+      "x": "{23}.length + {36}.length",
+      "y": "{16} + 100 + 2 * {9}"
+    },
+    {
+      "id": 46,
+      "type": "freePoint",
+      "name": "Band_bottom_at_fold",
+      "x": "0",
+      "y": "{16} + 100 + 2 * {9}"
+    },
+    {
+      "id": 47,
+      "type": "line",
+      "name": "Band_top",
+      "start": 43,
+      "end": 44,
+      "role": "outline"
+    },
+    {
+      "id": 48,
+      "type": "line",
+      "name": "Band_center_seam",
+      "start": 44,
+      "end": 45,
+      "role": "outline"
+    },
+    {
+      "id": 49,
+      "type": "line",
+      "name": "Band_bottom",
+      "start": 45,
+      "end": 46,
+      "role": "outline"
+    },
+    {
+      "id": 50,
+      "type": "line",
+      "name": "Band_cut_on_fold",
+      "start": 46,
+      "end": 43,
+      "role": "outline"
+    },
+    {
+      "id": 51,
+      "type": "freePoint",
+      "name": "Casing_fold_start",
+      "x": "12",
+      "y": "{16} + 100 + {9}"
+    },
+    {
+      "id": 52,
+      "type": "freePoint",
+      "name": "Casing_fold_end",
+      "x": "{23}.length + {36}.length - 12",
+      "y": "{16} + 100 + {9}"
+    },
+    {
+      "id": 53,
+      "type": "line",
+      "name": "Casing_fold",
+      "start": 51,
+      "end": 52,
+      "role": "fold"
+    },
+    {
+      "id": 54,
+      "type": "piece",
+      "name": "Waistband",
+      "path": [
+        {
+          "edge": 47,
+          "reversed": false
+        },
+        {
+          "edge": 48,
+          "reversed": false
+        },
+        {
+          "edge": 49,
+          "reversed": false
+        },
+        {
+          "edge": 50,
+          "reversed": false
+        }
+      ],
+      "allowance": "{7}",
+      "grainline": {
+        "angle": "0"
+      },
+      "markings": [
+        {
+          "kind": "line",
+          "edge": 53
+        }
+      ],
+      "cut": {
+        "count": 1,
+        "mirrored": false
+      },
+      "foldEdge": 50
+    },
+    {
+      "id": 55,
+      "type": "seam",
+      "name": "Side_seam",
+      "sideA": [
+        {
+          "piece": 29,
+          "edge": 28
+        }
+      ],
+      "sideB": [
+        {
+          "piece": 42,
+          "edge": 41
+        }
+      ],
+      "reversed": false,
+      "ease": "0",
+      "tolerance": "0.5"
+    },
+    {
+      "id": 56,
+      "type": "seam",
+      "name": "Inner_leg_seam",
+      "sideA": [
+        {
+          "piece": 29,
+          "edge": 26
+        }
+      ],
+      "sideB": [
+        {
+          "piece": 42,
+          "edge": 39
+        }
+      ],
+      "reversed": false,
+      "ease": "0",
+      "tolerance": "0.5"
+    }
+  ]
+}
