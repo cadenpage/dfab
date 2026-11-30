@@ -27,7 +27,7 @@ const labels: Record<string, string> = {
 const measurementLabel = (key: string) => Object.hasOwn(labels, key) ? labels[key] : key.replaceAll('_', ' ').replace(/^./, (letter) => letter.toUpperCase())
 type FitControl = {
   id: string; label: string; hint?: string; min: number; max: number; initial: number; step: number
-  unit?: 'length'; authoredMm?: number
+  unit?: 'length'; authoredMm?: number; showSign?: boolean
 }
 function percentageControl(id: string, label: string, { min, max, pct }: { min: number; max: number; pct: number }, hint?: string): FitControl {
   return { id, label, min, max, initial: pct, step: 0.5, hint }
@@ -380,8 +380,9 @@ window.addEventListener('message', async (event) => {
   if (action === 'dfab-drive-open') {
     if (!driveConnected()) return reply({ error: 'Reconnect Google Drive to open the pattern.' })
     const profile = selectedProfile()
-    const required = drivePatterns.get(driveId(current))?.item.design?.measurementKeys
-    return reply({ filename: current.filename, source: current.source,
+    const design = drivePatterns.get(driveId(current))?.item.design
+    const required = design?.measurementKeys
+    return reply({ filename: current.filename, source: design?.source ?? current.source,
       measurements: profile.id ? measurementFile(profile, required?.length ? required : undefined) : undefined })
   }
   if (driveSaving || typeof source !== 'string') return reply({ error: 'The editor is already saving or did not prepare the file.' })
@@ -600,12 +601,12 @@ function renderProfiles() {
 }
 
 function updateOptionLabels() {
-  for (const { id, unit, authoredMm } of project?.options ?? []) {
+  for (const { id, unit, authoredMm, showSign } of project?.options ?? []) {
     const value = draftingOptions[id]
     let label = `${id === 'length' && value > 0 ? '+' : ''}${value}%`
     if (unit === 'length') {
       const length = Number(displayMeasurement(value + (authoredMm ?? 0), state.unit).toFixed(2))
-      label = `${authoredMm === undefined && length > 0 ? '+' : ''}${length} ${state.unit}`
+      label = `${length > 0 && (showSign || authoredMm === undefined) ? '+' : ''}${length} ${state.unit}`
     } else if (id === 'inseam') {
       const target = selectedProfile().measurements.waistToUpperLeg * value / 100
       if (target) label = `${displayMeasurement(target, state.unit).toFixed(1)} ${state.unit}`

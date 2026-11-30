@@ -15,13 +15,15 @@ export type ImportedPattern = {
   design?: OpenSloperDesign; designVersion?: string; linkedLocalDesign?: true
 }
 type SloperPiece = { type: 'piece'; id: number; cut?: { count?: number; mirrored?: boolean }; foldEdge?: number }
-type SloperVariable = { name: string; formula: string | number }
+type SloperVariable = { id?: number; name: string; formula: string | number; description?: string }
+type SloperObject = { type: string; id?: number; x?: string; length2?: string }
 type SloperSource = {
-  format: 'pattern'; version: number; units?: 'mm' | 'cm' | 'in'; objects: ({ type: string } | SloperPiece)[]
-  variables?: SloperVariable[]; measurementFile?: string; view?: unknown; identity?: string
+  format: 'pattern'; version: number; units?: 'mm' | 'cm' | 'in'; objects: (SloperObject | SloperPiece)[]
+  variables?: SloperVariable[]; measurementFile?: string; view?: unknown; identity?: string; nextId?: number
 }
 
 const legOpeningId = 'leg_opening_adjustment'
+const frontRoomId = 'front_crotch_extension'
 const shortsPieceIds: Record<string, string> = { 29: 'front', 42: 'back', 54: 'waistband' }
 const shortsAdjustments = [
   { id: 'inseam', label: 'Inseam length', min: -50.8, max: 127, showTotal: true,
@@ -29,8 +31,10 @@ const shortsAdjustments = [
   { id: 'seat_ease', label: 'Seat ease', min: -50.8, max: 76.2, showTotal: true,
     hint: 'Extra circumference at the seat.' },
   { id: 'rise_ease', label: 'Crotch rise', min: -38.1, max: 38.1, showTotal: false,
-    hint: 'A positive adjustment lowers the crotch and increases the rise.' },
-  { id: legOpeningId, label: 'Leg opening', min: -25.4, max: 25.4, showTotal: false,
+    hint: 'Positive values lower the crotch on both panels.' },
+  { id: frontRoomId, label: 'Front crotch room', min: -12.7, max: 12.7, showTotal: true, showSign: true,
+    hint: 'Extra depth through the front crotch seam.' },
+  { id: legOpeningId, label: 'Leg opening', min: -50.8, max: 50.8, showTotal: true, showSign: true,
     hint: 'Change the circumference of each finished leg opening.' },
 ]
 
@@ -182,10 +186,42 @@ function authoredLength(formula: SloperVariable['formula'], units: SloperSource[
   return Number.isFinite(value) ? value : undefined
 }
 
+function upgradeShortsFit(design: SloperSource) {
+  const { variables, objects } = design
+  if (design.identity !== localShorts.identity || design.units !== 'mm' || !Array.isArray(variables) ||
+    variables.some((v) => v?.name === frontRoomId)) return false
+
+  const inset = variables.find((v) => v?.id === 15 && v.name === 'hem_inset')
+  const fork = objects.find((o): o is SloperObject => o?.id === 20 && o.type === 'freePoint')
+  const hem = objects.find((o): o is SloperObject => o?.id === 21 && o.type === 'freePoint')
+  const curve = objects.find((o): o is SloperObject => o?.id === 25 && o.type === 'curve')
+  const compact = (formula?: string | number) => String(formula ?? '').replace(/\s+/g, '')
+  // Apply the new formulas only while these parts still use the starter geometry.
+  if (!inset || !fork || !hem || !curve || compact(inset.formula) !== 'max(-0.6*{1},min(0.6*{1},15-{2}/2))' ||
+    compact(fork.x) !== '0+{12}+{13}*0.37' || compact(hem.x) !== '0+{12}+{13}*0.37-{15}' ||
+    compact(curve.length2) !== '({13}*0.37)*0.65') return false
+
+  const id = [...objects, ...variables].reduce((next, item) => Math.max(next, (item?.id ?? 0) + 1), design.nextId ?? 1)
+  const room = `{${id}}`
+  variables.push({ id, name: frontRoomId, formula: '12.7',
+    description: 'Extra horizontal depth at the front crotch. Both inseams retain their finished length.' })
+  design.nextId = id + 1
+  const seat = variables.find((v) => v?.name === 'seat_ease')
+  const opening = variables.find((v) => v?.name === legOpeningId)
+  if (seat && authoredLength(seat.formula, design.units) === 70) seat.formula = '107.95'
+  if (opening && authoredLength(opening.formula, design.units) === 0) opening.formula = '50.8'
+  fork.x = `${fork.x} + ${room}`
+  hem.x = `0 + {12} + {13} * 0.37 + ${room} - {15}`
+  curve.length2 = `({13} * 0.37 + ${room}) * 0.65`
+  inset.formula = `max(-0.6 * {1}, min(0.6 * {1}, 15 - {2} / 2 + ${room} / 2))`
+  return true
+}
+
 export function sloperFitControls(design?: OpenSloperDesign) {
   if (!design) return []
   try {
     const source = readSloperSource(design.source)
+    upgradeShortsFit(source)
     return shortsVariables(source).map(({ adjustment: { showTotal, ...adjustment }, variable }) => ({
       ...adjustment, unit: 'length' as const, initial: 0, step: 6.35,
       authoredMm: showTotal ? authoredLength(variable.formula, source.units) : undefined,
@@ -197,6 +233,7 @@ export function sloperFitControls(design?: OpenSloperDesign) {
 
 export function draftingSource(source: string, offsets: Readonly<Record<string, number>> = {}) {
   const { view, ...design } = readSloperSource(source)
+  upgradeShortsFit(design)
   for (const { adjustment, variable } of shortsVariables(design)) {
     const offset = offsets[adjustment.id] ?? 0
     if (offset === 0) continue
@@ -217,6 +254,8 @@ export async function refreshLocalShorts(design?: OpenSloperDesign, signal?: Abo
 }
 
 export async function inspectSloperDesign(source: string, filename: string, signal?: AbortSignal): Promise<OpenSloperDesign> {
+  const design = readSloperSource(source)
+  if (upgradeShortsFit(design)) source = JSON.stringify(design)
   const clean = draftingSource(source)
   const { withOpenSloper } = await import('./opensloper-engine.ts')
   const measurementKeys = await withOpenSloper(clean, async (call) => {

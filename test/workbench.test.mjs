@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { unzipSync, strFromU8 } from 'fflate'
 import { apronMeasurementKeys, designRanges, displayMeasurement, draftApron, draftShorts, measurementKeys, normalizeMeasurements, sampleMeasurements } from '../src/draft.ts'
@@ -103,6 +104,32 @@ test('editable shorts apply all four inch-based controls to the authored formula
   assert.deepEqual(sloperFitControls({ source: JSON.stringify({ ...original, variables: original.variables.slice(1) }) }), [])
   const formula = JSON.stringify({ ...original, variables: original.variables.map((v) => v.name === 'inseam' ? { ...v, formula: '@inseam' } : v) })
   assert.equal(sloperFitControls({ source: formula }).find(({ id }) => id === 'inseam').authoredMm, undefined)
+})
+
+test('the original Shorts design gets the new fit controls while preserving authored edits', () => {
+  const original = JSON.parse(readFileSync(new URL('../public/elastic-shorts.sloper', import.meta.url), 'utf8'))
+  const controls = sloperFitControls({ source: JSON.stringify(original) })
+  assert.equal(controls.find(({ id }) => id === 'seat_ease').authoredMm, 107.95)
+  assert.equal(controls.find(({ id }) => id === 'front_crotch_extension').authoredMm, 12.7)
+  assert.equal(controls.find(({ id }) => id === 'leg_opening_adjustment').authoredMm, 50.8)
+
+  const legacy = structuredClone(original)
+  legacy.variables.pop()
+  legacy.variables.find(({ id }) => id === 2).formula = '0'
+  legacy.variables.find(({ id }) => id === 3).formula = '95'
+  legacy.variables.find(({ id }) => id === 15).formula = 'max(-0.6 * {1}, min(0.6 * {1}, 15 - {2} / 2))'
+  legacy.objects.find(({ id }) => id === 20).x = '0 + {12} + {13} * 0.37'
+  legacy.objects.find(({ id }) => id === 21).x = '0 + {12} + {13} * 0.37 - {15}'
+  legacy.objects.find(({ id }) => id === 25).length2 = '({13} * 0.37) * 0.65'
+  const updated = JSON.parse(draftingSource(JSON.stringify(legacy), { front_crotch_extension: 6.35 }))
+  const added = updated.variables.at(-1)
+  assert.equal(added.name, 'front_crotch_extension')
+  assert.equal(added.formula, '(12.7) + (6.35mm)')
+  assert.equal(updated.variables.find(({ id }) => id === 3).formula, '95')
+  assert.ok(updated.objects.find(({ id }) => id === 20).x.includes(`{${added.id}}`))
+
+  legacy.objects.find(({ id }) => id === 20).x = '0 + {12} + {13} * 0.45'
+  assert.deepEqual(JSON.parse(draftingSource(JSON.stringify(legacy))).variables, legacy.variables)
 })
 
 test('a transformed SVG cutting path keeps its physical dimensions and can make STLs', () => {

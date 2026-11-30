@@ -16,7 +16,7 @@ DFAB runs OpenSloper’s browser engine locally. The design holds the formulas a
 
 The built-in Shale project redraws as you change its inseam, ease, leg fit, crotch seam ease, or crotch drop. Save body measurements in the person’s profile and adjust fit on the project. FreeSewing owns the built-in Shale drafting rules. For custom projects, OpenSloper’s `.sloper` file holds the drafting rules, the `.slm` holds the body measurements, and the full-scale SVG holds the resulting paths for one person and fit.
 
-Import [Shorts](public/elastic-shorts.sloper) and choose a saved profile to adjust **Inseam length**, **Seat ease**, **Crotch rise**, and **Leg opening** in quarter-inch steps. Inseam and seat ease show their totals when the design uses fixed starting values. Rise and leg opening show the change from the design, with a positive rise lowering the crotch. DFAB saves adjustments per project and profile and uses them for the preview and the next STL ZIP. **Download editable design** returns the OpenSloper source you imported.
+Open [Shorts](public/elastic-shorts.sloper) and choose a saved profile. Adjust **Inseam length**, **Seat ease**, **Crotch rise**, **Front crotch room**, and **Leg opening** in quarter-inch steps. The starter adds 4.25 in of seat ease, 0.5 in of front crotch extension, and 2 in to each leg opening. Crotch rise lowers both front and back when increased. DFAB saves slider adjustments per project and profile and uses them for the preview and the next STL ZIP. The baseline values and their formulas are editable in OpenSloper.
 
 ### Edit the linked shorts file
 
