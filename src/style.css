@@ -74,7 +74,7 @@ select { appearance: none; padding-right: 35px; background: #ffffff url("data:im
 .secondary:hover:not(:disabled), a.secondary:hover { background: #e8eef5; }
 .text-button { padding: 3px 0; border: 0; background: transparent; color: var(--accent); font-size: .875rem; font-weight: 650; text-decoration: underline; }
 .template-library { margin-top: 16px; }
-.template-library summary { color: var(--accent); font-size: .9rem; font-weight: 650; cursor: pointer; }
+.template-library summary, .file-tools summary { color: var(--accent); font-size: .9rem; font-weight: 650; cursor: pointer; }
 .template-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .print-setup { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 19px 21px; margin-top: 22px; scroll-margin-top: 14px; }
 .print-setup p { line-height: 1.45; color: var(--muted); margin-block: 5px; }
@@ -182,6 +182,7 @@ dialog::backdrop { background: #25344960; backdrop-filter: blur(2px); }
 
 .intro-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
 .export-profile { margin-top: 10px; text-align: left; }
+.file-tools { margin-top: 17px; border-top: 1px solid var(--line); padding-top: 12px; }
 .design-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 13px; margin-top: 12px; }
 .import-file-label { margin-top: 13px; max-width: none; }
 .fit-hint { grid-column: 1 / -1; }

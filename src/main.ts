@@ -72,6 +72,7 @@ const plateLayout = element<HTMLSelectElement>('plate-layout')
 const profileDialog = element<HTMLDialogElement>('profile-dialog')
 const profileForm = element<HTMLFormElement>('profile-form')
 const profileName = element<HTMLInputElement>('profile-name')
+const saveProfileButton = element<HTMLButtonElement>('save-profile')
 const svgButton = element<HTMLButtonElement>('download-svg')
 const stlButton = element<HTMLButtonElement>('download-stl')
 const canvas = element('canvas')
@@ -107,6 +108,7 @@ let draftingOptions: Record<string, number> = {}
 let draft: Draft | undefined
 let editingProfile: Profile | undefined
 let editingUnit: Unit = 'in'
+let savedProfileId: string | undefined
 let profileImportStatus = ''
 let profileImportError = false
 let view: 'pattern' | 'assembly' = 'pattern'
@@ -242,7 +244,7 @@ async function loadDriveWorkspace() {
   driveFolder = folder
   if (!driveProfileId || !driveProfiles.has(driveProfileId)) {
     const matching = [...driveProfiles.values()].find(({ profile }) => profile.name === current.name)?.profile
-    driveProfileId = matching?.id ?? (Object.keys(current.measurements).length ? undefined : driveProfiles.values().next().value?.profile.id)
+    driveProfileId = matching?.id ?? driveProfiles.values().next().value?.profile.id
   }
   if (failed) driveStatus = `${failed} Drive file${failed === 1 ? '' : 's'} could not be opened. Check the file type and ownership.`
 }
@@ -306,6 +308,7 @@ element('disconnect-drive').addEventListener('click', () => {
   watchDriveSession()
   driveWorkspaceActive = false
   driveFolder = driveProfileId = undefined
+  savedProfileId = undefined
   drivePatterns.clear()
   driveProfiles.clear()
   driveStatus = ''
@@ -430,8 +433,12 @@ try {
 }
 
 const emptyProfile: Profile = { id: '', name: '', measurements: {} }
-const selectedProfile = () => (driveProfileId ? driveProfiles.get(driveProfileId)?.profile : undefined) ??
-  (hostedBuild ? emptyProfile : state.profiles.find(({ id }) => id === state.selectedId) ?? state.profiles[0] ?? emptyProfile)
+const workspaceProfiles = () => driveWorkspaceActive ? [...driveProfiles.values()].map(({ profile }) => profile) :
+  hostedBuild ? [] : state.profiles
+const selectedProfile = (profiles = workspaceProfiles()) => {
+  const activeId = driveWorkspaceActive ? driveProfileId : state.selectedId
+  return profiles.find(({ id }) => id === activeId) ?? profiles[0] ?? emptyProfile
+}
 const fitKey = () => `${project?.id}/${selectedProfile().id}`
 const fileStem = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'pattern'
 function importedProjectDetails(item: ImportedPattern): Project {
@@ -479,8 +486,7 @@ function saveImportedPattern(updated: ImportedPattern, replacing: boolean) {
 }
 
 function readiness(missing: number): string {
-  if (!missing) return 'Ready to draft'
-  return `${missing} measurement${missing === 1 ? '' : 's'} needed`
+  return missing ? `${missing} measurement${missing === 1 ? '' : 's'} needed` : ''
 }
 
 const library = element('project-library')
@@ -502,6 +508,7 @@ function renderLibrary() {
     const indicator = card.querySelector('.readiness')!
     indicator.textContent = progress
     indicator.classList.toggle('ready', ready)
+    indicator.toggleAttribute('hidden', !progress)
     return card
   }
   const visible = projects().filter(({ imported }) => !imported?.linkedLocalDesign || ![...drivePatterns.values()].some(({ file }) => file.legacyShorts))
@@ -512,13 +519,10 @@ function renderLibrary() {
 
 function renderProfiles() {
   if (!renderWorkspaceAccess()) return
-  const current = selectedProfile()
-  const cloudPeople = [...driveProfiles.values()].map(({ profile }) => profile)
+  const profiles = workspaceProfiles()
+  const current = selectedProfile(profiles)
   for (const picker of document.querySelectorAll<HTMLSelectElement>('[data-profile-picker]')) {
-    picker.replaceChildren(
-      ...cloudPeople.map(({ id, name }) => new Option(`${name} (Drive)`, id)),
-      ...(hostedBuild ? [] : state.profiles.map(({ id, name }) => new Option(name, id))),
-    )
+    picker.replaceChildren(...profiles.map(({ id, name }) => new Option(name, id)))
     if (!current.id) picker.append(new Option('No saved profiles', ''))
     picker.value = current.id
     picker.disabled = !current.id
@@ -530,6 +534,10 @@ function renderProfiles() {
     estimateCount ? `${measurementSummary} · ${estimateCount} estimated` : measurementSummary
   for (const edit of document.querySelectorAll<HTMLButtonElement>('[data-edit-profile]')) edit.hidden = !current.id
   for (const download of document.querySelectorAll<HTMLButtonElement>('[data-export-profile]')) download.disabled = savedCount === 0
+  for (const message of document.querySelectorAll<HTMLElement>('[data-profile-save-status]')) {
+    message.hidden = current.id !== savedProfileId
+    message.textContent = message.hidden ? '' : driveWorkspaceActive ? 'Measurements saved to Google Drive.' : 'Measurements saved.'
+  }
   status('profile-import-status', profileImportStatus, profileImportError)
   renderLibrary()
   if (project) {
@@ -541,6 +549,7 @@ function renderProfiles() {
     const fixed = project.imported && !project.imported.design
     const unsupported = unsupportedMeasurements(project.imported)
     const totalMissing = missing.length + unsupported.length
+    target.hidden = !fixed && totalMissing === 0
     heading.textContent = fixed ? (imported ? 'SVG ready' : 'SVG needed') : readiness(totalMissing)
     target.append(heading)
     target.classList.toggle('ready', fixed ? Boolean(imported) : totalMissing === 0)
@@ -550,11 +559,6 @@ function renderProfiles() {
         ? (imported ? 'Make an editable copy to work on this outline in OpenSloper.' : 'Choose the original profile or replace this with an editable design.')
         : missing.map(measurementLabel).join(', ')
       target.append(list)
-    }
-    if (!fixed && project.required.some((key) => current.estimates?.includes(key))) {
-      const message = document.createElement('p')
-      message.textContent = 'This draft uses estimated measurements. Update them in your profile when you measure.'
-      target.append(message)
     }
     if (unsupported.length) {
       const message = document.createElement('p')
@@ -577,8 +581,7 @@ function renderProfiles() {
     button.textContent = project.imported?.design ? 'Replace design' : imported || project.draft ? 'Make editable copy' : 'Replace with editable design'
     const editorStorage = usesDrive ? 'drive' : linked ? (localWorkbench ? 'file' : '') : (browserEditor && source ? 'browser' : '')
     status('local-design-status', pendingDesign ? 'Reading the design…' : designLoadError ||
-      (editorStorage === 'drive' ? 'OpenSloper saves this design to your private Drive.' :
-        editorStorage === 'file' ? 'Edit in OpenSloper, save, then refresh DFAB.' :
+      (editorStorage === 'file' ? 'Edit in OpenSloper, save, then refresh DFAB.' :
         editorStorage === 'browser' ? 'OpenSloper saves edits in this browser. Refresh DFAB after saving.' : ''), Boolean(designLoadError))
     const guide = element<HTMLAnchorElement>('sewing-guide')
     if (editorStorage && !designLoadError) {
@@ -763,7 +766,9 @@ function openRoute(moveFocus = false) {
   designLoadError = ''
   cancelDraftRequest()
   const available = hostedBuild ? projects() : [...projects(), ...builtInProjects]
+  const previousProjectId = project?.id
   project = workspaceAccessible() ? available.find(({ id }) => location.hash === `#project/${id}`) : undefined
+  if (project?.id !== previousProjectId) element<HTMLDetailsElement>('project-file-tools').open = false
   element('project-nav').setAttribute('aria-current', project ? 'false' : 'page')
   document.title = project ? `${project.title} · DFAB` : 'DFAB · Sewing projects'
   if (!project) {
@@ -978,8 +983,9 @@ function download(name: string, contents: BlobPart, mime: string) {
 }
 
 for (const picker of document.querySelectorAll<HTMLSelectElement>('[data-profile-picker]')) picker.addEventListener('change', () => {
-  driveProfileId = driveProfiles.has(picker.value) ? picker.value : undefined
-  if (!driveProfileId) state.selectedId = picker.value
+  if (driveWorkspaceActive) driveProfileId = picker.value
+  else state.selectedId = picker.value
+  savedProfileId = undefined
   saveState()
   renderProfiles()
   loadFitOptions()
@@ -987,7 +993,12 @@ for (const picker of document.querySelectorAll<HTMLSelectElement>('[data-profile
 })
 for (const button of document.querySelectorAll('[data-edit-profile]')) button.addEventListener('click', () => openProfileEditor(selectedProfile()))
 for (const button of document.querySelectorAll('[data-add-profile]')) button.addEventListener('click', () => openProfileEditor())
-for (const id of ['cancel-profile', 'close-profile']) element(id).addEventListener('click', () => profileDialog.close())
+for (const id of ['cancel-profile', 'close-profile']) element(id).addEventListener('click', () => {
+  if (!saveProfileButton.disabled) profileDialog.close()
+})
+profileDialog.addEventListener('cancel', (event) => {
+  if (saveProfileButton.disabled) event.preventDefault()
+})
 for (const button of document.querySelectorAll('[data-export-profile]')) button.addEventListener('click', () => {
   const profile = selectedProfile()
   download(`${fileStem(profile.name)}.slm`, measurementFile(profile), 'application/json')
@@ -1119,6 +1130,8 @@ element('units').addEventListener('click', (event) => {
 })
 profileForm.addEventListener('submit', async (event) => {
   event.preventDefault()
+  if (saveProfileButton.disabled) return
+  status('profile-error', '')
   const name = profileName.value.trim()
   if (!name) {
     status('profile-error', 'Enter a name for this person.', true)
@@ -1143,20 +1156,21 @@ profileForm.addEventListener('submit', async (event) => {
   const estimates = editingProfile?.estimates?.filter((key) => measurements[key] === editingProfile?.measurements[key])
   const updated: Profile = { id, name, measurements, ...(estimates?.length ? { estimates } : {}) }
   if (driveWorkspaceActive) {
-    const save = element<HTMLButtonElement>('save-profile')
-    save.disabled = true
+    saveProfileButton.disabled = true
     try {
       const file = await saveWorkspaceFile(`${name}.slm`, measurementFile(updated), driveProfiles.get(id)?.file)
       driveProfileId = await installDriveDocument(file)
+      savedProfileId = driveProfileId
     } catch (error) {
       status('profile-error', error instanceof Error ? error.message : 'The profile could not be saved to Drive.', true)
       return
     } finally {
-      save.disabled = false
+      saveProfileButton.disabled = false
     }
   } else {
     state.profiles = editingProfile ? state.profiles.map((existing) => existing.id === id ? updated : existing) : [...state.profiles, updated]
     state.selectedId = id
+    savedProfileId = id
   }
   state.unit = editingUnit
   saveState()
