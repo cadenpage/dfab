@@ -26,6 +26,12 @@ test('a fresh profile starts in inches and the retired example selection falls b
   assert.deepEqual(readProfileState(JSON.stringify(saved)), { ...saved, selectedId: 'caden' })
 })
 
+test('the hosted workspace starts without someone else’s profile and restores saved people', () => {
+  assert.deepEqual(readProfileState(null, true), { selectedId: '', unit: 'in', profiles: [] })
+  const saved = { selectedId: 'person-1', unit: 'in', profiles: [{ id: 'person-1', name: 'Taylor', measurements: { waist: 800 } }] }
+  assert.deepEqual(readProfileState(JSON.stringify(saved), true), saved)
+})
+
 test('the Caden starter measurements fill shorts fields without replacing saved values', () => {
   const existing = readProfileState(null)
   existing.profiles[0].measurements.waist = 840
