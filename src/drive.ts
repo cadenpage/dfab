@@ -9,7 +9,9 @@ const maxBytes = 2_000_000
 const clientId = import.meta.env?.VITE_DFAB_GOOGLE_CLIENT_ID?.trim()
 const projectNumber = import.meta.env?.VITE_DFAB_GOOGLE_PROJECT_NUMBER?.trim()
 const pickerKey = import.meta.env?.VITE_DFAB_GOOGLE_PICKER_KEY?.trim()
-export const driveConfigured = Boolean(clientId && projectNumber && pickerKey)
+const hostedOrigin = import.meta.env?.VITE_DFAB_GOOGLE_HOSTED_ORIGIN?.trim()
+export const driveConfigured = Boolean(clientId && projectNumber && pickerKey &&
+  (!hostedOrigin || ['http://localhost:5174', hostedOrigin].includes(location.origin)))
 
 type TokenResponse = { access_token?: string; expires_in?: number; scope?: string; error?: string }
 type PickerBuilder = {
