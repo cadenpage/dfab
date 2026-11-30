@@ -1,0 +1,1193 @@
+{
+  "format": "pattern",
+  "version": 1,
+  "units": "cm",
+  "notes": "A lined tote bag with boxed corners, a patch pocket and two straps. Change the variables to resize it; it needs no measurements. Example pattern: variables, materials, a moved copy for the lining, rounded corners, placement lines, notches, a seam check and notes.",
+  "measurementFile": "",
+  "identity": "fbd14888-b68f-47fa-8b92-a9512418ca88",
+  "nextId": 108,
+  "variables": [
+    {
+      "id": 1,
+      "name": "width",
+      "formula": "40",
+      "description": "Width of the bag at the top"
+    },
+    {
+      "id": 2,
+      "name": "height",
+      "formula": "38",
+      "description": "Height of a body piece, before the corners are boxed"
+    },
+    {
+      "id": 3,
+      "name": "gusset",
+      "formula": "12",
+      "description": "Depth of the boxed base; each corner cut-out is half of it square"
+    },
+    {
+      "id": 4,
+      "name": "pocket_width",
+      "formula": "18",
+      "description": "Width of the patch pocket"
+    },
+    {
+      "id": 5,
+      "name": "pocket_height",
+      "formula": "16",
+      "description": "Height of the finished pocket"
+    },
+    {
+      "id": 6,
+      "name": "strap_length",
+      "formula": "65",
+      "description": "Length of each strap"
+    },
+    {
+      "id": 7,
+      "name": "strap_width",
+      "formula": "3",
+      "description": "Finished width of each strap, cut four times as wide"
+    },
+    {
+      "id": 8,
+      "name": "handle_gap",
+      "formula": "12",
+      "description": "Distance between the ends of a strap on the bag"
+    }
+  ],
+  "objects": [
+    {
+      "id": 9,
+      "type": "freePoint",
+      "name": "A",
+      "x": "0",
+      "y": "0"
+    },
+    {
+      "id": 10,
+      "type": "offsetPoint",
+      "name": "B",
+      "base": 9,
+      "mode": "polar",
+      "length": "{1}",
+      "angle": "0"
+    },
+    {
+      "id": 11,
+      "type": "line",
+      "name": "Top",
+      "start": 9,
+      "end": 10,
+      "role": "outline"
+    },
+    {
+      "id": 12,
+      "type": "offsetPoint",
+      "name": "C",
+      "base": 10,
+      "mode": "polar",
+      "length": "{2} - {3} / 2",
+      "angle": "270"
+    },
+    {
+      "id": 13,
+      "type": "line",
+      "start": 10,
+      "end": 12,
+      "role": "outline"
+    },
+    {
+      "id": 14,
+      "type": "offsetPoint",
+      "name": "D",
+      "base": 12,
+      "mode": "polar",
+      "length": "{3} / 2",
+      "angle": "180"
+    },
+    {
+      "id": 15,
+      "type": "line",
+      "start": 12,
+      "end": 14,
+      "role": "outline"
+    },
+    {
+      "id": 16,
+      "type": "offsetPoint",
+      "name": "E",
+      "base": 14,
+      "mode": "polar",
+      "length": "{3} / 2",
+      "angle": "270"
+    },
+    {
+      "id": 17,
+      "type": "line",
+      "start": 14,
+      "end": 16,
+      "role": "outline"
+    },
+    {
+      "id": 18,
+      "type": "offsetPoint",
+      "name": "F",
+      "base": 16,
+      "mode": "polar",
+      "length": "{1} - {3}",
+      "angle": "180"
+    },
+    {
+      "id": 19,
+      "type": "line",
+      "start": 16,
+      "end": 18,
+      "role": "outline"
+    },
+    {
+      "id": 20,
+      "type": "offsetPoint",
+      "name": "G",
+      "base": 18,
+      "mode": "polar",
+      "length": "{3} / 2",
+      "angle": "90"
+    },
+    {
+      "id": 21,
+      "type": "line",
+      "start": 18,
+      "end": 20,
+      "role": "outline"
+    },
+    {
+      "id": 22,
+      "type": "offsetPoint",
+      "name": "H",
+      "base": 20,
+      "mode": "polar",
+      "length": "{3} / 2",
+      "angle": "180"
+    },
+    {
+      "id": 23,
+      "type": "line",
+      "start": 20,
+      "end": 22,
+      "role": "outline"
+    },
+    {
+      "id": 24,
+      "type": "line",
+      "start": 22,
+      "end": 9,
+      "role": "outline"
+    },
+    {
+      "id": 25,
+      "type": "alongEdgePoint",
+      "name": "I",
+      "edge": 11,
+      "from": "start",
+      "mode": "length",
+      "value": "({1} - {8}) / 2"
+    },
+    {
+      "id": 26,
+      "type": "alongEdgePoint",
+      "name": "J",
+      "edge": 11,
+      "from": "end",
+      "mode": "length",
+      "value": "({1} - {8}) / 2"
+    },
+    {
+      "id": 27,
+      "type": "alongEdgePoint",
+      "name": "K",
+      "edge": 11,
+      "from": "start",
+      "mode": "length",
+      "value": "{1} / 2"
+    },
+    {
+      "id": 28,
+      "type": "offsetPoint",
+      "name": "L",
+      "base": 27,
+      "mode": "polar",
+      "length": "4",
+      "angle": "270"
+    },
+    {
+      "id": 29,
+      "type": "offsetPoint",
+      "name": "M",
+      "base": 27,
+      "mode": "polar",
+      "length": "10",
+      "angle": "270"
+    },
+    {
+      "id": 30,
+      "type": "offsetPoint",
+      "name": "N",
+      "base": 29,
+      "mode": "polar",
+      "length": "{4} / 2",
+      "angle": "180"
+    },
+    {
+      "id": 31,
+      "type": "offsetPoint",
+      "name": "O",
+      "base": 30,
+      "mode": "polar",
+      "length": "{4}",
+      "angle": "0"
+    },
+    {
+      "id": 32,
+      "type": "line",
+      "start": 30,
+      "end": 31,
+      "role": "placement"
+    },
+    {
+      "id": 33,
+      "type": "offsetPoint",
+      "name": "P",
+      "base": 31,
+      "mode": "polar",
+      "length": "{5}",
+      "angle": "270"
+    },
+    {
+      "id": 34,
+      "type": "line",
+      "start": 31,
+      "end": 33,
+      "role": "placement"
+    },
+    {
+      "id": 35,
+      "type": "offsetPoint",
+      "name": "Q",
+      "base": 33,
+      "mode": "polar",
+      "length": "{4}",
+      "angle": "180"
+    },
+    {
+      "id": 36,
+      "type": "line",
+      "start": 33,
+      "end": 35,
+      "role": "placement"
+    },
+    {
+      "id": 37,
+      "type": "line",
+      "start": 35,
+      "end": 30,
+      "role": "placement"
+    },
+    {
+      "id": 38,
+      "type": "move",
+      "name": "Move",
+      "sources": [
+        9,
+        10,
+        12,
+        14,
+        16,
+        18,
+        20,
+        22,
+        28,
+        11,
+        13,
+        15,
+        17,
+        19,
+        21,
+        23,
+        24
+      ],
+      "suffix": "_t1",
+      "mode": "cartesian",
+      "dx": "{1} + 8",
+      "dy": "0"
+    },
+    {
+      "id": 39,
+      "type": "pointCopy",
+      "name": "A_t1",
+      "transform": 38,
+      "source": 9
+    },
+    {
+      "id": 40,
+      "type": "pointCopy",
+      "name": "B_t1",
+      "transform": 38,
+      "source": 10
+    },
+    {
+      "id": 41,
+      "type": "pointCopy",
+      "name": "C_t1",
+      "transform": 38,
+      "source": 12
+    },
+    {
+      "id": 42,
+      "type": "pointCopy",
+      "name": "D_t1",
+      "transform": 38,
+      "source": 14
+    },
+    {
+      "id": 43,
+      "type": "pointCopy",
+      "name": "E_t1",
+      "transform": 38,
+      "source": 16
+    },
+    {
+      "id": 44,
+      "type": "pointCopy",
+      "name": "F_t1",
+      "transform": 38,
+      "source": 18
+    },
+    {
+      "id": 45,
+      "type": "pointCopy",
+      "name": "G_t1",
+      "transform": 38,
+      "source": 20
+    },
+    {
+      "id": 46,
+      "type": "pointCopy",
+      "name": "H_t1",
+      "transform": 38,
+      "source": 22
+    },
+    {
+      "id": 47,
+      "type": "pointCopy",
+      "name": "L_t1",
+      "transform": 38,
+      "source": 28,
+      "markerSize": "1.5",
+      "marker": "hole"
+    },
+    {
+      "id": 48,
+      "type": "edgeCopy",
+      "name": "Top_t1",
+      "transform": 38,
+      "source": 11,
+      "start": 39,
+      "end": 40,
+      "role": "outline"
+    },
+    {
+      "id": 49,
+      "type": "edgeCopy",
+      "name": "Line_B_C_t1",
+      "transform": 38,
+      "source": 13,
+      "start": 40,
+      "end": 41,
+      "role": "outline"
+    },
+    {
+      "id": 50,
+      "type": "edgeCopy",
+      "name": "Line_C_D_t1",
+      "transform": 38,
+      "source": 15,
+      "start": 41,
+      "end": 42,
+      "role": "outline"
+    },
+    {
+      "id": 51,
+      "type": "edgeCopy",
+      "name": "Line_D_E_t1",
+      "transform": 38,
+      "source": 17,
+      "start": 42,
+      "end": 43,
+      "role": "outline"
+    },
+    {
+      "id": 52,
+      "type": "edgeCopy",
+      "name": "Line_E_F_t1",
+      "transform": 38,
+      "source": 19,
+      "start": 43,
+      "end": 44,
+      "role": "outline"
+    },
+    {
+      "id": 53,
+      "type": "edgeCopy",
+      "name": "Line_F_G_t1",
+      "transform": 38,
+      "source": 21,
+      "start": 44,
+      "end": 45,
+      "role": "outline"
+    },
+    {
+      "id": 54,
+      "type": "edgeCopy",
+      "name": "Line_G_H_t1",
+      "transform": 38,
+      "source": 23,
+      "start": 45,
+      "end": 46,
+      "role": "outline"
+    },
+    {
+      "id": 55,
+      "type": "edgeCopy",
+      "name": "Line_H_A_t1",
+      "transform": 38,
+      "source": 24,
+      "start": 46,
+      "end": 39,
+      "role": "outline"
+    },
+    {
+      "id": 56,
+      "type": "offsetPoint",
+      "name": "R",
+      "base": 9,
+      "mode": "cartesian",
+      "dx": "0",
+      "dy": "{2} + 8"
+    },
+    {
+      "id": 57,
+      "type": "offsetPoint",
+      "name": "S",
+      "base": 56,
+      "mode": "polar",
+      "length": "{4}",
+      "angle": "0"
+    },
+    {
+      "id": 58,
+      "type": "line",
+      "name": "Pocket_top",
+      "start": 56,
+      "end": 57,
+      "role": "outline"
+    },
+    {
+      "id": 59,
+      "type": "offsetPoint",
+      "name": "T",
+      "base": 57,
+      "mode": "polar",
+      "length": "{5}",
+      "angle": "270"
+    },
+    {
+      "id": 60,
+      "type": "line",
+      "start": 57,
+      "end": 59,
+      "role": "construction"
+    },
+    {
+      "id": 61,
+      "type": "offsetPoint",
+      "name": "U",
+      "base": 59,
+      "mode": "polar",
+      "length": "{4}",
+      "angle": "180"
+    },
+    {
+      "id": 62,
+      "type": "line",
+      "start": 59,
+      "end": 61,
+      "role": "construction"
+    },
+    {
+      "id": 63,
+      "type": "line",
+      "start": 61,
+      "end": 56,
+      "role": "construction"
+    },
+    {
+      "id": 64,
+      "type": "cornerArc",
+      "vertex": 59,
+      "edgeA": 60,
+      "edgeB": 62,
+      "radius": "3",
+      "role": "outline"
+    },
+    {
+      "id": 65,
+      "type": "cornerPoint",
+      "name": "V",
+      "arc": 64,
+      "end": 1
+    },
+    {
+      "id": 66,
+      "type": "cornerPoint",
+      "name": "W",
+      "arc": 64,
+      "end": 2
+    },
+    {
+      "id": 67,
+      "type": "splitPart",
+      "edge": 60,
+      "point": 65,
+      "part": 1,
+      "role": "outline"
+    },
+    {
+      "id": 68,
+      "type": "splitPart",
+      "edge": 60,
+      "point": 65,
+      "part": 2,
+      "role": "construction"
+    },
+    {
+      "id": 69,
+      "type": "splitPart",
+      "edge": 62,
+      "point": 66,
+      "part": 1,
+      "role": "construction"
+    },
+    {
+      "id": 70,
+      "type": "splitPart",
+      "edge": 62,
+      "point": 66,
+      "part": 2,
+      "role": "construction"
+    },
+    {
+      "id": 71,
+      "type": "cornerArc",
+      "vertex": 61,
+      "edgeA": 70,
+      "edgeB": 63,
+      "radius": "3",
+      "role": "outline"
+    },
+    {
+      "id": 72,
+      "type": "cornerPoint",
+      "name": "X",
+      "arc": 71,
+      "end": 1
+    },
+    {
+      "id": 73,
+      "type": "cornerPoint",
+      "name": "Y",
+      "arc": 71,
+      "end": 2
+    },
+    {
+      "id": 74,
+      "type": "splitPart",
+      "edge": 70,
+      "point": 72,
+      "part": 1,
+      "role": "outline"
+    },
+    {
+      "id": 75,
+      "type": "splitPart",
+      "edge": 70,
+      "point": 72,
+      "part": 2,
+      "role": "construction"
+    },
+    {
+      "id": 76,
+      "type": "splitPart",
+      "edge": 63,
+      "point": 73,
+      "part": 1,
+      "role": "construction"
+    },
+    {
+      "id": 77,
+      "type": "splitPart",
+      "edge": 63,
+      "point": 73,
+      "part": 2,
+      "role": "outline"
+    },
+    {
+      "id": 78,
+      "type": "offsetPoint",
+      "name": "Z",
+      "base": 57,
+      "mode": "polar",
+      "length": "8",
+      "angle": "0"
+    },
+    {
+      "id": 79,
+      "type": "offsetPoint",
+      "name": "AA",
+      "base": 78,
+      "mode": "polar",
+      "length": "{6}",
+      "angle": "0"
+    },
+    {
+      "id": 80,
+      "type": "line",
+      "start": 78,
+      "end": 79,
+      "role": "outline"
+    },
+    {
+      "id": 81,
+      "type": "offsetPoint",
+      "name": "AB",
+      "base": 79,
+      "mode": "polar",
+      "length": "{7} * 4",
+      "angle": "270"
+    },
+    {
+      "id": 82,
+      "type": "line",
+      "start": 79,
+      "end": 81,
+      "role": "outline"
+    },
+    {
+      "id": 83,
+      "type": "offsetPoint",
+      "name": "AC",
+      "base": 81,
+      "mode": "polar",
+      "length": "{6}",
+      "angle": "180"
+    },
+    {
+      "id": 84,
+      "type": "line",
+      "start": 81,
+      "end": 83,
+      "role": "outline"
+    },
+    {
+      "id": 85,
+      "type": "line",
+      "start": 83,
+      "end": 78,
+      "role": "outline"
+    },
+    {
+      "id": 86,
+      "type": "alongEdgePoint",
+      "name": "AD",
+      "edge": 85,
+      "from": "end",
+      "mode": "length",
+      "value": "{7} * 2"
+    },
+    {
+      "id": 87,
+      "type": "alongEdgePoint",
+      "name": "AE",
+      "edge": 82,
+      "from": "start",
+      "mode": "length",
+      "value": "{7} * 2"
+    },
+    {
+      "id": 88,
+      "type": "line",
+      "start": 86,
+      "end": 87,
+      "role": "fold"
+    },
+    {
+      "id": 93,
+      "type": "piece",
+      "name": "Pocket",
+      "path": [
+        {
+          "edge": 67,
+          "reversed": false
+        },
+        {
+          "edge": 64,
+          "reversed": false
+        },
+        {
+          "edge": 74,
+          "reversed": false
+        },
+        {
+          "edge": 71,
+          "reversed": false
+        },
+        {
+          "edge": 77,
+          "reversed": false
+        },
+        {
+          "edge": 58,
+          "reversed": false
+        }
+      ],
+      "allowance": "1",
+      "grainline": {
+        "angle": "90"
+      },
+      "cut": {
+        "count": 1,
+        "mirrored": false
+      },
+      "foldEdge": 58,
+      "material": 89
+    },
+    {
+      "id": 94,
+      "type": "piece",
+      "name": "Strap",
+      "path": [
+        {
+          "edge": 82,
+          "reversed": false
+        },
+        {
+          "edge": 84,
+          "reversed": false
+        },
+        {
+          "edge": 85,
+          "reversed": false
+        },
+        {
+          "edge": 80,
+          "reversed": false
+        }
+      ],
+      "allowance": "0",
+      "grainline": {
+        "angle": "0"
+      },
+      "markings": [
+        {
+          "kind": "line",
+          "edge": 88
+        }
+      ],
+      "cut": {
+        "count": 2,
+        "mirrored": false
+      },
+      "material": 89
+    },
+    {
+      "id": 91,
+      "type": "piece",
+      "name": "Body",
+      "path": [
+        {
+          "edge": 13,
+          "reversed": false
+        },
+        {
+          "edge": 15,
+          "reversed": false
+        },
+        {
+          "edge": 17,
+          "reversed": false
+        },
+        {
+          "edge": 19,
+          "reversed": false
+        },
+        {
+          "edge": 21,
+          "reversed": false
+        },
+        {
+          "edge": 23,
+          "reversed": false
+        },
+        {
+          "edge": 24,
+          "reversed": false
+        },
+        {
+          "edge": 11,
+          "reversed": false
+        }
+      ],
+      "allowance": "1",
+      "grainline": {
+        "angle": "90"
+      },
+      "notches": [
+        {
+          "point": 25
+        },
+        {
+          "point": 26
+        }
+      ],
+      "markings": [
+        {
+          "kind": "line",
+          "edge": 32
+        },
+        {
+          "kind": "line",
+          "edge": 34
+        },
+        {
+          "kind": "line",
+          "edge": 36
+        },
+        {
+          "kind": "line",
+          "edge": 37
+        }
+      ],
+      "cut": {
+        "count": 2,
+        "mirrored": false
+      },
+      "material": 89
+    },
+    {
+      "id": 92,
+      "type": "piece",
+      "name": "Lining",
+      "path": [
+        {
+          "edge": 49,
+          "reversed": false
+        },
+        {
+          "edge": 50,
+          "reversed": false
+        },
+        {
+          "edge": 51,
+          "reversed": false
+        },
+        {
+          "edge": 52,
+          "reversed": false
+        },
+        {
+          "edge": 53,
+          "reversed": false
+        },
+        {
+          "edge": 54,
+          "reversed": false
+        },
+        {
+          "edge": 55,
+          "reversed": false
+        },
+        {
+          "edge": 48,
+          "reversed": false
+        }
+      ],
+      "allowance": "1",
+      "grainline": {
+        "angle": "90"
+      },
+      "markings": [
+        {
+          "kind": "point",
+          "point": 47
+        }
+      ],
+      "cut": {
+        "count": 2,
+        "mirrored": false
+      },
+      "material": 90
+    },
+    {
+      "id": 95,
+      "type": "seam",
+      "name": "Sides",
+      "sideA": [
+        {
+          "piece": 91,
+          "edge": 24
+        }
+      ],
+      "sideB": [
+        {
+          "piece": 91,
+          "edge": 13
+        }
+      ],
+      "reversed": false,
+      "ease": "0",
+      "tolerance": "0.1"
+    },
+    {
+      "id": 96,
+      "type": "seam",
+      "name": "Base_seam",
+      "sideA": [
+        {
+          "piece": 91,
+          "edge": 19
+        }
+      ],
+      "sideB": [
+        {
+          "piece": 91,
+          "edge": 19
+        }
+      ],
+      "reversed": false,
+      "ease": "0",
+      "tolerance": "0.1"
+    },
+    {
+      "id": 97,
+      "type": "seam",
+      "name": "Corner_left",
+      "sideA": [
+        {
+          "piece": 91,
+          "edge": 21
+        }
+      ],
+      "sideB": [
+        {
+          "piece": 91,
+          "edge": 23
+        }
+      ],
+      "reversed": false,
+      "ease": "0",
+      "tolerance": "0.1"
+    },
+    {
+      "id": 98,
+      "type": "seam",
+      "name": "Corner_right",
+      "sideA": [
+        {
+          "piece": 91,
+          "edge": 15
+        }
+      ],
+      "sideB": [
+        {
+          "piece": 91,
+          "edge": 17
+        }
+      ],
+      "reversed": false,
+      "ease": "0",
+      "tolerance": "0.1"
+    },
+    {
+      "id": 99,
+      "type": "seam",
+      "name": "Top_seam",
+      "sideA": [
+        {
+          "piece": 91,
+          "edge": 11
+        }
+      ],
+      "sideB": [
+        {
+          "piece": 92,
+          "edge": 48
+        }
+      ],
+      "reversed": false,
+      "ease": "0",
+      "tolerance": "0.1"
+    },
+    {
+      "id": 100,
+      "type": "seam",
+      "name": "Lining_sides",
+      "sideA": [
+        {
+          "piece": 92,
+          "edge": 55
+        }
+      ],
+      "sideB": [
+        {
+          "piece": 92,
+          "edge": 49
+        }
+      ],
+      "reversed": false,
+      "ease": "0",
+      "tolerance": "0.1"
+    },
+    {
+      "id": 101,
+      "type": "seam",
+      "name": "Lining_base",
+      "sideA": [
+        {
+          "piece": 92,
+          "edge": 52
+        }
+      ],
+      "sideB": [
+        {
+          "piece": 92,
+          "edge": 52
+        }
+      ],
+      "reversed": false,
+      "ease": "0",
+      "tolerance": "0.1"
+    },
+    {
+      "id": 102,
+      "type": "seam",
+      "name": "Lining_corner_left",
+      "sideA": [
+        {
+          "piece": 92,
+          "edge": 53
+        }
+      ],
+      "sideB": [
+        {
+          "piece": 92,
+          "edge": 54
+        }
+      ],
+      "reversed": false,
+      "ease": "0",
+      "tolerance": "0.1"
+    },
+    {
+      "id": 103,
+      "type": "seam",
+      "name": "Lining_corner_right",
+      "sideA": [
+        {
+          "piece": 92,
+          "edge": 50
+        }
+      ],
+      "sideB": [
+        {
+          "piece": 92,
+          "edge": 51
+        }
+      ],
+      "reversed": false,
+      "ease": "0",
+      "tolerance": "0.1"
+    },
+    {
+      "id": 104,
+      "type": "note",
+      "name": "Note",
+      "anchor": {
+        "piece": 91
+      },
+      "dx": "0",
+      "dy": "4",
+      "text": "Finished size\n{={1}} × {={2} - {3} / 2} × {={3}} cm",
+      "size": 12,
+      "print": true,
+      "align": "centre"
+    },
+    {
+      "id": 105,
+      "type": "note",
+      "name": "Note2",
+      "anchor": {
+        "piece": 92
+      },
+      "dx": "0",
+      "dy": "4",
+      "text": "Magnetic snap at the hole",
+      "size": 12,
+      "print": true,
+      "align": "centre"
+    },
+    {
+      "id": 106,
+      "type": "note",
+      "name": "Note3",
+      "anchor": {
+        "piece": 93
+      },
+      "dx": "0",
+      "dy": "4",
+      "text": "Turn in the sides and base,\nfold at the top and topstitch\nto the bag at the placement lines",
+      "size": 12,
+      "print": true,
+      "align": "centre"
+    },
+    {
+      "id": 107,
+      "type": "note",
+      "name": "Note4",
+      "anchor": {
+        "piece": 94
+      },
+      "dx": "0",
+      "dy": "4",
+      "text": "Fold the long edges to the centre line, then in half, and topstitch",
+      "size": 12,
+      "print": true,
+      "align": "centre"
+    }
+  ],
+  "materials": [
+    {
+      "id": 89,
+      "name": "Main",
+      "color": "#5B8DB8",
+      "fill": "tint",
+      "fabric": "canvas"
+    },
+    {
+      "id": 90,
+      "name": "Lining",
+      "color": "#C9A66B",
+      "fill": "hatch",
+      "fabric": "cotton"
+    }
+  ]
+}
