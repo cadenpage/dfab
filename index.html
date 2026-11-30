@@ -14,31 +14,34 @@
     <header class="masthead">
       <div class="shell masthead-inner">
         <a class="wordmark" href="#projects">DFAB</a>
-        <nav aria-label="Main navigation"><a href="#projects" id="project-nav">Projects</a><a href="#print-setup">Print setup</a></nav>
+        <nav id="workspace-nav" aria-label="Main navigation" hidden><a href="#projects" id="project-nav">Projects</a><a href="#print-setup">Print setup</a></nav>
       </div>
     </header>
 
     <main class="shell">
       <section class="drive-controls" id="drive-controls" aria-label="Google Drive workspace" hidden>
+        <div class="drive-sign-in" id="drive-sign-in" hidden>
+          <h1>Open your sewing workspace</h1>
+          <p>Connect Google Drive to open your patterns and measurement profiles.</p>
+        </div>
         <button class="button secondary" type="button" id="connect-drive">Connect Google Drive</button>
         <button class="text-button" type="button" id="choose-drive" hidden>Open Drive file</button>
         <button class="text-button" type="button" id="choose-drive-folder" hidden>Choose Drive folder</button>
         <button class="text-button" type="button" id="disconnect-drive" hidden>Disconnect Drive</button>
         <p class="form-status" id="drive-status" role="status" hidden></p>
       </section>
-      <div id="home">
+      <div id="home" hidden>
         <section class="intro home-intro" aria-labelledby="home-title">
           <div><h1 id="home-title">Sewing projects</h1><p>Choose a pattern and a person to draft it to their measurements.</p></div>
-          <div class="intro-actions"><a class="guide-link" href="https://www.opensloper.com/design/" target="_blank" rel="noreferrer">Draft in OpenSloper</a><button class="button primary" type="button" id="add-pattern">Add pattern</button></div>
+          <div class="intro-actions"><button class="button secondary" type="button" id="add-pattern">Import pattern</button><button class="button primary" type="button" id="new-project">New project</button></div>
         </section>
         <div class="library">
           <div>
             <div class="project-library" id="project-library" aria-label="Available projects"></div>
-            <p class="profile-note" id="library-empty" hidden>No saved projects. Add a pattern or browse the templates.</p>
+            <p class="profile-note" id="library-empty" hidden>No saved projects. Start a new project or browse the templates.</p>
             <details class="template-library" id="template-library" hidden>
               <summary>Browse pattern templates</summary>
               <div class="template-actions">
-                <button class="button secondary" data-template="blank" type="button">Blank design</button>
                 <button class="button secondary" data-template="shorts" type="button">Shorts</button>
                 <button class="button secondary" data-template="skirt" type="button">Circle skirt</button>
                 <button class="button secondary" data-template="tote" type="button">Tote bag</button>
@@ -112,7 +115,7 @@
         </div>
       </div>
 
-      <section class="card print-setup" id="print-setup" aria-labelledby="print-title">
+      <section class="card print-setup" id="print-setup" aria-labelledby="print-title" hidden>
         <div><h2 id="print-title">P1S print setup</h2><p>Print the joint tests and choose the smallest clearance that fits by hand.</p><small>1.5 mm thick · 220 × 220 mm maximum per segment · import in millimeters</small></div>
         <div class="print-actions">
           <div class="select-control"><label for="clearance">Clearance per side</label><select id="clearance"></select></div>
@@ -120,11 +123,11 @@
           <p class="form-status" id="joint-status" role="status" hidden></p>
         </div>
       </section>
-      <footer>Drafted with <a href="https://freesewing.dev/" target="_blank" rel="noreferrer">FreeSewing</a>. <a href="./privacy.html" id="privacy-link" hidden>Privacy</a></footer>
+      <footer><span id="workspace-credit" hidden>Drafted with <a href="https://freesewing.dev/" target="_blank" rel="noreferrer">FreeSewing</a>. </span><a href="./privacy.html" id="privacy-link" hidden>Privacy</a></footer>
       <p class="form-status" id="storage-status" role="status" hidden></p>
     </main>
 
-    <dialog id="drive-editor-dialog" aria-label="Edit Drive pattern in OpenSloper">
+    <dialog id="drive-editor-dialog" aria-label="Edit pattern in OpenSloper">
       <header class="drive-editor-header">
         <button class="button secondary" id="close-drive-editor" type="button">Back to DFAB</button>
         <button class="text-button" id="reconnect-drive" type="button" hidden>Reconnect Google Drive</button>

@@ -5,7 +5,7 @@ import {
   draftShorts, isValidMeasurement, measurementKeys, toMillimeters,
 } from './draft.ts'
 import type { Draft, Measurements, Unit } from './draft.ts'
-import { chooseDriveDocument, chooseDriveFolder, connectDrive, createDriveDocument, createDriveFolder, disconnectDrive, driveConfigured, driveConnected, drivePickerConfigured, listDriveWorkspace, prepareDrive, readDriveDocument, saveDriveDocument } from './drive.ts'
+import { chooseDriveDocument, chooseDriveFolder, connectDrive, createDriveDocument, createDriveFolder, disconnectDrive, driveConfigured, driveConnected, drivePickerConfigured, driveSessionExpiry, listDriveWorkspace, prepareDrive, readDriveDocument, saveDriveDocument } from './drive.ts'
 import type { DriveDocument, DriveFolder } from './drive.ts'
 import { assemblyPNG, assemblySVG, cutInstructions, escapeXML, fullPatternSVG, patternThumbnail, pieceBounds, previewSVG } from './drawing.ts'
 import { compactFrameLayout, exportFrames, exportJointTests } from './export.ts'
@@ -129,6 +129,7 @@ let driveSaving = false
 let driveReady = false
 let driveStatus = ''
 let driveError = false
+let driveSessionTimer: number | undefined
 
 function status(id: string, message: string, error = false) {
   const container = element(id)
@@ -137,18 +138,41 @@ function status(id: string, message: string, error = false) {
   container.classList.toggle('error', error)
 }
 
+const workspaceAccessible = () => !hostedBuild || (driveWorkspaceActive && driveConnected())
+
+function renderWorkspaceAccess() {
+  const accessible = workspaceAccessible()
+  element('workspace-nav').hidden = !accessible
+  element('print-setup').hidden = !accessible
+  element('workspace-credit').hidden = !accessible
+  element('home').hidden = !accessible || Boolean(project)
+  element('project').hidden = !accessible || !project
+  element('drive-sign-in').hidden = accessible
+  renderDriveControls()
+  return accessible
+}
+
+function watchDriveSession() {
+  window.clearTimeout(driveSessionTimer)
+  const expiry = driveSessionExpiry()
+  if (expiry) driveSessionTimer = window.setTimeout(() => {
+    renderWorkspaceAccess()
+    if (driveEditorDialog.open && driveEditorFile) element('reconnect-drive').hidden = false
+  }, Math.max(0, expiry - Date.now() + 50))
+}
+
 function renderDriveControls() {
   const enabled = browserEditor && driveConfigured
-  element('drive-controls').hidden = !enabled
-  if (!enabled) return
-  if (!driveReady && !driveBusy && !driveStatus) {
-    void runDriveAction('Loading Google Drive…', async () => { await prepareDrive(); driveReady = true })
-    return
-  }
+  const controls = element('drive-controls')
+  controls.hidden = !enabled && !hostedBuild
+  const signedOut = !workspaceAccessible()
+  controls.classList.toggle('sign-in', signedOut)
   const connected = driveConnected()
   const connect = element<HTMLButtonElement>('connect-drive')
-  connect.textContent = connected ? 'Reload from Drive' : 'Connect Google Drive'
-  connect.disabled = driveBusy
+  connect.textContent = connected && !signedOut ? 'Reload from Drive' : 'Connect Google Drive'
+  connect.classList.toggle('primary', signedOut)
+  connect.classList.toggle('secondary', !signedOut)
+  connect.disabled = !enabled || driveBusy
   for (const id of ['choose-drive', 'choose-drive-folder']) {
     const button = element<HTMLButtonElement>(id)
     button.hidden = !connected || !drivePickerConfigured
@@ -159,7 +183,12 @@ function renderDriveControls() {
     ? `New profiles and projects save to ${driveFolder.name}.`
     : drivePickerConfigured ? 'New profiles and projects save to Drive. Choose a folder if you want to use an existing one.' :
       'New profiles and projects save to your DFAB Sewing Patterns folder in Drive.'
-  status('drive-status', driveStatus || (driveWorkspaceActive ? connected ? description : 'Reconnect Google Drive to save changes.' : ''), driveError)
+  const fallback = enabled ? driveWorkspaceActive ? connected ? description : 'Reconnect Google Drive to open your workspace.' : ''
+    : hostedBuild ? 'Drive sign-in is unavailable at this address.' : ''
+  status('drive-status', driveStatus || fallback, driveError)
+  if (enabled && !driveReady && !driveBusy && !driveStatus) {
+    void runDriveAction('Loading Google Drive…', async () => { await prepareDrive(); driveReady = true })
+  }
 }
 
 async function runDriveAction(message: string, action: () => Promise<void>) {
@@ -234,6 +263,7 @@ function releaseDriveEditor() {
 }
 
 element('connect-drive').addEventListener('click', () => {
+  if (!browserEditor || !driveConfigured) return
   if (driveConnected() && !releaseDriveEditor()) return
   void runDriveAction('Loading Drive workspace…', async () => {
     if (!driveReady) {
@@ -243,8 +273,9 @@ element('connect-drive').addEventListener('click', () => {
       return
     }
     if (!driveConnected()) await connectDrive()
-    driveWorkspaceActive = true
     await loadDriveWorkspace()
+    driveWorkspaceActive = true
+    watchDriveSession()
     openRoute()
   })
 })
@@ -272,6 +303,7 @@ element('choose-drive-folder').addEventListener('click', () => {
 element('disconnect-drive').addEventListener('click', () => {
   if (!releaseDriveEditor()) return
   disconnectDrive()
+  watchDriveSession()
   driveWorkspaceActive = false
   driveFolder = driveProfileId = undefined
   drivePatterns.clear()
@@ -282,33 +314,48 @@ element('disconnect-drive').addEventListener('click', () => {
   openRoute()
 })
 
-element('sewing-guide').addEventListener('click', (event) => {
-  const guide = event.currentTarget as HTMLAnchorElement
-  if (new URL(guide.href).searchParams.get('storage') !== 'drive') return
-  event.preventDefault()
-  const file = project && drivePatterns.get(project.id)?.file
-  if (!file) return
-  if (!driveConnected()) {
+type EditorStorage = 'drive' | 'browser' | 'file'
+
+function editorLocation(projectId: string, profileId: string, storage: EditorStorage) {
+  const params = new URLSearchParams({ project: projectId, profile: profileId, storage })
+  return `.${localShorts.editor}index.html?${params}`
+}
+
+function showPatternEditor(href: string, file?: DriveDocument) {
+  if (file && !driveConnected()) {
     driveStatus = 'Reconnect Google Drive to edit this file.'
     renderProfiles()
     return
   }
-  if (driveEditor.src !== guide.href || driveEditorFile?.revision !== file.revision) {
+  const url = new URL(href, location.href).href
+  if (driveEditor.src !== url || driveEditorFile?.revision !== file?.revision) {
     if (!releaseDriveEditor()) return
     driveEditorFile = file
-    driveEditor.src = guide.href
+    driveEditor.src = url
   }
   element('reconnect-drive').hidden = true
   status('drive-editor-status', '')
   if (!driveEditorDialog.open) driveEditorDialog.showModal()
+}
+
+element('sewing-guide').addEventListener('click', (event) => {
+  const file = project && drivePatterns.get(project.id)?.file
+  if (!file) return
+  event.preventDefault()
+  showPatternEditor((event.currentTarget as HTMLAnchorElement).href, file)
 })
 
 element('close-drive-editor').addEventListener('click', () => driveEditorDialog.close())
+driveEditorDialog.addEventListener('close', () => {
+  if (!driveEditorFile) openRoute()
+})
 element('reconnect-drive').addEventListener('click', async () => {
   const button = element<HTMLButtonElement>('reconnect-drive')
   button.disabled = true
   try {
     await connectDrive()
+    watchDriveSession()
+    renderWorkspaceAccess()
     button.hidden = true
     status('drive-editor-status', 'Reconnected. Try Save again.')
   } catch (error) {
@@ -327,8 +374,13 @@ window.addEventListener('message', async (event) => {
     editorWindow.postMessage({ action: 'dfab-drive-response', requestId, ...data }, location.origin)
   const current = driveEditorFile
   if (!current) return reply({ error: 'Connect Drive and reopen the pattern from DFAB.' })
-  if (action === 'dfab-drive-open') return reply({ filename: current.filename, source: current.source,
-    measurements: selectedProfile().id ? measurementFile(selectedProfile(), project?.imported?.design?.measurementKeys) : undefined })
+  if (action === 'dfab-drive-open') {
+    if (!driveConnected()) return reply({ error: 'Reconnect Google Drive to open the pattern.' })
+    const profile = selectedProfile()
+    const required = drivePatterns.get(driveId(current))?.item.design?.measurementKeys
+    return reply({ filename: current.filename, source: current.source,
+      measurements: profile.id ? measurementFile(profile, required?.length ? required : undefined) : undefined })
+  }
   if (driveSaving || typeof source !== 'string') return reply({ error: 'The editor is already saving or did not prepare the file.' })
   driveSaving = true
   try {
@@ -344,6 +396,7 @@ window.addEventListener('message', async (event) => {
     openRoute()
   } catch (error) {
     element('reconnect-drive').hidden = driveConnected()
+    renderWorkspaceAccess()
     reply({ error: error instanceof Error ? error.message : 'Could not save to Drive. Use Save as to keep a copy.' })
   } finally {
     driveSaving = false
@@ -378,7 +431,7 @@ try {
 
 const emptyProfile: Profile = { id: '', name: '', measurements: {} }
 const selectedProfile = () => (driveProfileId ? driveProfiles.get(driveProfileId)?.profile : undefined) ??
-  state.profiles.find(({ id }) => id === state.selectedId) ?? state.profiles[0] ?? emptyProfile
+  (hostedBuild ? emptyProfile : state.profiles.find(({ id }) => id === state.selectedId) ?? state.profiles[0] ?? emptyProfile)
 const fitKey = () => `${project?.id}/${selectedProfile().id}`
 const fileStem = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'pattern'
 function importedProjectDetails(item: ImportedPattern): Project {
@@ -392,7 +445,8 @@ function importedProjectDetails(item: ImportedPattern): Project {
 }
 
 function projects(): Project[] {
-  return [...importedPatterns, ...[...drivePatterns.values()].map(({ item }) => item)].map(importedProjectDetails)
+  const cloud = [...drivePatterns.values()].map(({ item }) => item)
+  return (hostedBuild ? cloud : [...importedPatterns, ...cloud]).map(importedProjectDetails)
 }
 function piecesFor(item: ImportedPattern | undefined, profileId: string) {
   return item && Object.hasOwn(item.piecesByProfile, profileId) ? item.piecesByProfile[profileId] : undefined
@@ -457,12 +511,13 @@ function renderLibrary() {
 }
 
 function renderProfiles() {
+  if (!renderWorkspaceAccess()) return
   const current = selectedProfile()
   const cloudPeople = [...driveProfiles.values()].map(({ profile }) => profile)
   for (const picker of document.querySelectorAll<HTMLSelectElement>('[data-profile-picker]')) {
     picker.replaceChildren(
       ...cloudPeople.map(({ id, name }) => new Option(`${name} (Drive)`, id)),
-      ...state.profiles.map(({ id, name }) => new Option(name, id)),
+      ...(hostedBuild ? [] : state.profiles.map(({ id, name }) => new Option(name, id))),
     )
     if (!current.id) picker.append(new Option('No saved profiles', ''))
     picker.value = current.id
@@ -476,7 +531,6 @@ function renderProfiles() {
   for (const edit of document.querySelectorAll<HTMLButtonElement>('[data-edit-profile]')) edit.hidden = !current.id
   for (const download of document.querySelectorAll<HTMLButtonElement>('[data-export-profile]')) download.disabled = savedCount === 0
   status('profile-import-status', profileImportStatus, profileImportError)
-  renderDriveControls()
   renderLibrary()
   if (project) {
     const missing = missingMeasurements(current, project.required)
@@ -528,8 +582,7 @@ function renderProfiles() {
         editorStorage === 'browser' ? 'OpenSloper saves edits in this browser. Refresh DFAB after saving.' : ''), Boolean(designLoadError))
     const guide = element<HTMLAnchorElement>('sewing-guide')
     if (editorStorage && !designLoadError) {
-      const params = new URLSearchParams({ project: project.id, profile: current.id, storage: editorStorage })
-      guide.href = `.${localShorts.editor}index.html?${params}`
+      guide.href = editorLocation(project.id, current.id, editorStorage)
       guide.textContent = 'Edit in OpenSloper'
       const required = project.imported?.design?.measurementKeys
       if (current.id && !driveProfiles.has(current.id) && !usesDrive) {
@@ -701,14 +754,16 @@ async function offerLocalShorts() {
 }
 
 function openRoute(moveFocus = false) {
-  if (location.hash === '#print-setup') return
+  if (location.hash === '#print-setup' && workspaceAccessible()) {
+    renderProfiles()
+    return
+  }
   pendingDesign?.abort()
   pendingDesign = undefined
   designLoadError = ''
   cancelDraftRequest()
-  project = [...projects(), ...builtInProjects].find(({ id }) => location.hash === `#project/${id}`)
-  element('home').hidden = Boolean(project)
-  element('project').hidden = !project
+  const available = hostedBuild ? projects() : [...projects(), ...builtInProjects]
+  project = workspaceAccessible() ? available.find(({ id }) => location.hash === `#project/${id}`) : undefined
   element('project-nav').setAttribute('aria-current', project ? 'false' : 'page')
   document.title = project ? `${project.title} · DFAB` : 'DFAB · Sewing projects'
   if (!project) {
@@ -844,6 +899,7 @@ async function generateFrames() {
 }
 
 function openProfileEditor(profile?: Profile) {
+  if (!workspaceAccessible()) return
   editingProfile = profile
   editingUnit = state.unit
   const required = project?.required ?? []
@@ -871,6 +927,7 @@ function updateEditorUnits() {
 }
 
 function openImport(item?: ImportedPattern, template?: typeof templates[string], convert = false) {
+  if (!workspaceAccessible()) return
   importedProject = item
   importTemplate = template
   convertLegacyOutline = convert
@@ -888,7 +945,7 @@ function openImport(item?: ImportedPattern, template?: typeof templates[string],
   const exampleLink = `<a href="${OPEN_SLOPER_EXAMPLES}" target="_blank" rel="noreferrer">Download an example design</a>.`
   element('import-note').innerHTML = convert
     ? 'The selected size becomes an editable outline. It keeps its current dimensions.'
-    : template ? 'Edit the design in OpenSloper after creating it.'
+    : template === templates.blank ? 'DFAB opens a blank design in OpenSloper.' : template ? 'Edit the design in OpenSloper after creating it.'
       : `A .sloper file keeps its formulas. A full-scale SVG becomes an editable outline at its current size. ${exampleLink}`
   saveImport.textContent = template || convert ? 'Create project' : item ? 'Replace design' : 'Import pattern'
   status('import-error', '')
@@ -966,6 +1023,8 @@ profileFile.addEventListener('change', async () => {
   }
 })
 
+element<HTMLButtonElement>('new-project').disabled = !browserEditor
+element('new-project').addEventListener('click', () => openImport(undefined, templates.blank))
 element('add-pattern').addEventListener('click', () => openImport())
 for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-template]')) {
   button.addEventListener('click', () => openImport(undefined, templates[button.dataset.template!]))
@@ -1011,7 +1070,7 @@ element('import-form').addEventListener('submit', async (event) => {
   const template = importTemplate
   const convert = convertLegacyOutline
   if (!title || (!file && !template && !convert)) {
-    status('import-error', 'Enter a project name and choose a pattern file.', true)
+    status('import-error', !title ? 'Enter a project name.' : 'Choose a pattern file.', true)
     return
   }
   saveImport.disabled = true
@@ -1038,6 +1097,10 @@ element('import-form').addEventListener('submit', async (event) => {
     const id = await saveProject(title, design, convert ? undefined : current)
     importDialog.close()
     openProject(id)
+    if (template === templates.blank) {
+      const file = drivePatterns.get(id)?.file
+      showPatternEditor(editorLocation(id, selectedProfile().id, file ? 'drive' : 'browser'), file)
+    }
   } catch (error) {
     if (importDialog.open) status('import-error', error instanceof Error ? error.message : 'The pattern could not be saved.', true)
   } finally {

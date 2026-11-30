@@ -6,6 +6,7 @@ const params = new URLSearchParams(location.search)
 const project = params.get('project') ?? ''
 const inBrowser = params.get('storage') === 'browser'
 const inDrive = params.get('storage') === 'drive'
+const embedded = window.parent !== window
 
 function savedMeasurements() {
   const profileId = params.get('profile')
@@ -96,13 +97,14 @@ async function openDesign() {
       if (app.document.state.generation !== generation) return
       await app.document.call('editor_save_complete', { revision: snapshot.revision })
       app.updateState()
-      showMessage(inDrive ? `Saved ${filename} to Google Drive.` : `Saved ${filename}. Refresh DFAB to see the update.`)
+      showMessage(inDrive ? `Saved ${filename} to Google Drive.` :
+        embedded ? `Saved ${filename}. Select Back to DFAB to see the update.` : `Saved ${filename}. Refresh DFAB to see the update.`)
     } finally {
       app.saving = false
     }
   }
 
-  if (!inDrive) {
+  if (!embedded) {
     const back = document.createElement('a')
     const dfab = new URL('../../', import.meta.url)
     dfab.hash = /^custom-[a-z0-9-]+$/i.test(project) ? `project/${project}` : 'projects'

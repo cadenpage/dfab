@@ -106,6 +106,8 @@ export function driveConnected() {
   return Boolean(token && token.expires > Date.now())
 }
 
+export const driveSessionExpiry = () => token?.expires
+
 function accessToken() {
   if (!driveConnected() || !token) throw new Error('Google Drive access expired. Reconnect and try again.')
   return token.value
