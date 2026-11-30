@@ -4,7 +4,7 @@ import { strToU8, zipSync } from 'fflate'
 import { assemblySVG, cutInstructions } from './drawing.ts'
 import { ENGRAVING_DEPTH, engravingShape, locateEngraving, segmentLabel } from './engraving.ts'
 import type { Engraving } from './engraving.ts'
-import { buildJointCoupon, FRAME_HEIGHT, frameTurnVariants, fromInt, JOINT_CLEARANCES, PRINT_LIMIT, splitFrameTurns } from './frame.ts'
+import { buildJointCoupon, FRAME_HEIGHT, frameTurnVariants, fromInt, JOINT_TEST_FITS, jointFitLabel, PRINT_LIMIT, splitFrameTurns } from './frame.ts'
 import type { Frame, Segment } from './frame.ts'
 import type { PatternPiece } from './draft.ts'
 import { pointBounds } from './geometry.ts'
@@ -142,6 +142,7 @@ export async function exportFrames(items: PieceFrame[], title = 'Shale shorts', 
     `${title.toUpperCase()} — TRACING FRAMES`,
     `Frame thickness is ${FRAME_HEIGHT} mm.`,
     'In Bambu Studio, select your P1S profile and choose File > Import > Import File. Import one 3MF from the plates folder per empty plate to load the positioned parts. Verify the layout before printing, especially if adding a brim.',
+    'With a 0.4 mm nozzle, try the 0.28 mm Extra Draft preset. Print flat without supports and use the filament profile for your material.',
     'The loose STL files are also included for manual placement at 100% scale in millimeters.',
     'Place the segments with their IDs facing up. Lower each tab into its matching socket. The assembly maps mark mating joints, grain direction, and fold lines.',
     'Trace the outer edge with chalk. For a piece cut on the fold, align the marked edge with the fabric fold and leave that edge uncut.',
@@ -205,21 +206,28 @@ export async function exportFrames(items: PieceFrame[], title = 'Shale shorts', 
 
 export function exportJointTests() {
   const files: Record<string, Uint8Array> = {}
-  for (const clearance of JOINT_CLEARANCES) {
+  const printables: Printable[] = []
+  for (const [index, clearance] of JOINT_TEST_FITS.entries()) {
     const frame = buildJointCoupon(clearance)
-    const prefix = `clearance-${clearance.toFixed(2)}mm`
     for (const segment of frame.segments) {
-      const side = segment.id === frame.joints[0].tabId ? 'tab' : 'socket'
-      files[`${prefix}-${side}.stl`] = exportSegment(segment)
+      const label = `${index + 1}${segment.id === frame.joints[0].tabId ? 'A' : 'B'}`
+      const mark = locateEngraving(segment, label, [frame.joints[0].at])
+      const mesh = exportSegment(segment, mark)
+      files[`${label}.stl`] = mesh
+      printables.push({ label, stl: mesh, footprint: segmentFootprint(segment) })
     }
   }
+  const plates = packPlates(printables)
+  for (const [index, plate] of plates.entries()) files[`plates/joint-test-${index + 1}.3mf`] = plate3MF(plate)
   files['joint-test.txt'] = strToU8([
     'CURVED DOVETAIL JOINT TEST',
     `Each test is ${FRAME_HEIGHT} mm thick.`,
     'Each pair has a nominal 100 mm assembled span. Import at 100% in Bambu Studio and print flat.',
-    'The two STL files for each clearance share a prefix. Arrange both flat and separated on the plate.',
-    'Press the tab into the socket from above. Pick the smallest clearance that fits by hand and holds alignment while tracing.',
-    'Use the same filament and print settings for the actual frames, then select your clearance in the workbench.',
+    'Import the arranged 3MF or place the loose STLs flat. Match each A tab to the B socket with the same number.',
+    ...JOINT_TEST_FITS.map((fit, index) => `Pair ${index + 1}: ${jointFitLabel(fit)} per side.`),
+    'Press the tab into the socket from above. Pick the pair that seats flat by hand and holds alignment while tracing.',
+    'Use the same filament and print settings for the frames, then select your fit in DFAB.',
+    'With a 0.4 mm nozzle, try the 0.28 mm Extra Draft preset in Bambu Studio.',
   ].join('\n') + '\n')
   return zipSync(files, { level: 3 })
 }

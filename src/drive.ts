@@ -6,6 +6,7 @@ const api = 'https://www.googleapis.com/drive/v3/files'
 const upload = 'https://www.googleapis.com/upload/drive/v3/files'
 const folderType = 'application/vnd.google-apps.folder'
 const kindProperty = 'dfabType'
+const accountHintKey = 'dfab.drive-account.v1'
 const fields = 'id,name,mimeType,shared,ownedByMe,trashed,size,headRevisionId,appProperties,capabilities(canEdit,canAddChildren)'
 const maxBytes = 2_000_000
 const clientId = import.meta.env?.VITE_DFAB_GOOGLE_CLIENT_ID?.trim()
@@ -33,7 +34,7 @@ const googleWindow = window as Window & {
     accounts?: { oauth2: { initTokenClient(config: {
       client_id: string; scope: string; include_granted_scopes: boolean
       callback(response: TokenResponse): void; error_callback(): void
-    }): { requestAccessToken(options: { prompt: string }): void } } }
+    }): { requestAccessToken(options: { prompt: string; login_hint?: string }): void } } }
     picker?: { PickerBuilder: new () => PickerBuilder; DocsView: new (id?: string) => DocsView; ViewId: { DOCS: string }; Action: { PICKED: string; CANCEL: string; ERROR: string } }
   }
   gapi?: { load(name: string, options: { callback(): void; onerror(): void; ontimeout(): void; timeout: number }): void }
@@ -44,8 +45,9 @@ type DriveFile = {
 }
 export type DriveFolder = { id: string; name: string }
 export type DriveDocument = { id: string; filename: string; kind: 'pattern' | 'profile'; source: string; revision: string; legacyShorts?: boolean }
+type DriveAccount = { permissionId: string; emailAddress?: string }
 
-let token: { value: string; expires: number; account: string } | undefined
+let token: { value: string; expires: number; account: DriveAccount } | undefined
 let identityScript: Promise<void> | undefined
 let pickerScript: Promise<void> | undefined
 
@@ -67,10 +69,26 @@ export function prepareDrive(): Promise<void> {
   })
 }
 
-export async function connectDrive(): Promise<void> {
+export function rememberedDriveAccount(): boolean {
+  return Boolean(readAccountHint())
+}
+
+function readAccountHint(): DriveAccount | undefined {
+  try {
+    const saved = JSON.parse(localStorage.getItem(accountHintKey) ?? 'null')
+    if (typeof saved?.permissionId === 'string' && saved.permissionId &&
+      typeof saved.emailAddress === 'string' && saved.emailAddress) return saved
+  } catch { /* The browser can block storage. */ }
+}
+
+export function forgetDriveAccount() {
+  try { localStorage.removeItem(accountHintKey) } catch { /* The browser can block storage. */ }
+}
+
+export async function connectDrive(rememberAccount: boolean): Promise<void> {
   const auth = googleWindow.google?.accounts?.oauth2
   if (!auth || !clientId) throw new Error('Google Drive is still loading. Try again.')
-  const previous = token
+  const expected = token?.account ?? (rememberAccount ? readAccountHint() : undefined)
   const candidate = await new Promise<{ value: string; expires: number }>((resolve, reject) => {
     auth.initTokenClient({
       client_id: clientId,
@@ -84,22 +102,29 @@ export async function connectDrive(): Promise<void> {
         resolve({ value: response.access_token, expires: Date.now() + Number(response.expires_in) * 1000 })
       },
       error_callback: () => reject(new Error('Google sign-in was closed or blocked. Try again.')),
-    }).requestAccessToken({ prompt: '' })
+    }).requestAccessToken({ prompt: '', ...(expected?.emailAddress && { login_hint: expected.emailAddress }) })
   })
-  const response = await fetch('https://www.googleapis.com/drive/v3/about?fields=user(permissionId)', {
+  const details = rememberAccount ? 'permissionId,emailAddress' : 'permissionId'
+  const response = await fetch(`https://www.googleapis.com/drive/v3/about?fields=user(${details})`, {
     redirect: 'error', cache: 'no-store', credentials: 'omit', headers: { Authorization: `Bearer ${candidate.value}` },
   })
   if (!response.ok) throw new Error('Google Drive could not confirm your account. Try again.')
-  const { user }: { user?: { permissionId?: string } } = await response.json()
+  const { user }: { user?: DriveAccount } = await response.json()
   if (!user?.permissionId) throw new Error('Google Drive could not confirm your account. Try again.')
-  if (previous && user.permissionId !== previous.account) {
-    throw new Error('Reconnect with the same Google account. To switch accounts, disconnect Drive first.')
+  if (expected && user.permissionId !== expected.permissionId) {
+    throw new Error(token ? 'Reconnect with the same Google account. To switch accounts, disconnect Drive first.' :
+      'Google returned a different account. Uncheck “Remember my Google account” to choose another account.')
   }
-  token = { ...candidate, account: user.permissionId }
+  token = { ...candidate, account: user }
+  if (rememberAccount && typeof user.emailAddress === 'string' && user.emailAddress) {
+    const { permissionId, emailAddress } = user
+    try { localStorage.setItem(accountHintKey, JSON.stringify({ permissionId, emailAddress })) } catch { /* The browser can block storage. */ }
+  }
 }
 
 export function disconnectDrive() {
   token = undefined
+  forgetDriveAccount()
 }
 
 export function driveConnected() {

@@ -5,8 +5,15 @@ import type { PathOp, Point } from './geometry.ts'
 
 export const PRINT_LIMIT = 220
 export const FRAME_HEIGHT = 1.5
-export const JOINT_CLEARANCES = [0.15, 0.2, 0.3] as const
+export const JOINT_FITS = [-0.1, -0.05, 0, 0.05, 0.1, 0.15, 0.2, 0.3] as const
+export const JOINT_TEST_FITS = [-0.1, -0.05, 0, 0.05] as const
+export const DEFAULT_JOINT_FIT = -0.05
+export function jointFitLabel(fit: number) {
+  if (fit === 0) return 'Line to line · 0 mm'
+  return fit < 0 ? `Press fit · −${Math.abs(fit).toFixed(2)} mm` : `Clearance · +${fit.toFixed(2)} mm`
+}
 const FRAME_WIDTH = 12
+const PRESS_FIT_RELIEF = 0.05
 const CELL = 200
 const SCALE = 1_000
 const { ClipType, PolyType, PolyFillType, JoinType, EndType, Clipper, ClipperOffset, PolyTree, JS } = ClipperLib
@@ -105,13 +112,28 @@ function railSlope(band: Paths, axis: Axis, coordinate: number, mid: number): nu
   return Math.abs(nearest) <= int(15) ? nearest / int(5) : 0
 }
 
-function jointTab(axis: Axis, coordinate: number, mid: number, slope: number): Path {
+function jointProfile(axis: Axis, coordinate: number, mid: number, slope: number, profile: [number, number][]): Path {
   const point = (u: number, v: number): IntPoint => axis === 'X'
     ? { X: coordinate + int(u), Y: mid + int(v + u * slope) }
     : { X: mid + int(v + u * slope), Y: coordinate + int(u) }
-  const tab = [point(-1.5, -2), point(0, -2), point(5, -3.4), point(5, 3.4), point(0, 2), point(-1.5, 2)]
-  if (!Clipper.Orientation(tab)) tab.reverse()
-  return tab
+  const outline = profile.map(([u, v]) => point(u, v))
+  if (!Clipper.Orientation(outline)) outline.reverse()
+  return outline
+}
+
+const tabProfile: [number, number][] = [[-1.5, -2], [0, -2], [5, -3.4], [5, 3.4], [0, 2], [-1.5, 2]]
+
+function pressFitSocket(axis: Axis, coordinate: number, mid: number, slope: number, fit: number): Path {
+  // Pinch the middle of each flank and leave room at the mouth and nose for alignment.
+  const side = (sign: number): [number, number][] => {
+    const normal = Math.hypot(1, slope + sign * 0.28)
+    return [-1.5, 0, 1, 1.7, 3.3, 4, 5.08].map((u) => {
+      const width = 2 + Math.max(0, Math.min(5, u)) * 0.28
+      const offset = u === 1.7 || u === 3.3 ? fit : PRESS_FIT_RELIEF
+      return [u, sign * (width + offset * normal)]
+    })
+  }
+  return jointProfile(axis, coordinate, mid, slope, [...side(-1), ...side(1).reverse()])
 }
 
 function joinSpans(a: Span, b: Span, axis: Axis, coordinate: number, band: Paths, protectedPoints: Point[], clearance: number): Joint | undefined {
@@ -126,17 +148,21 @@ function joinSpans(a: Span, b: Span, axis: Axis, coordinate: number, band: Paths
   const adjoining = [...a.segment.regions, ...b.segment.regions]
   const slope = railSlope(band, axis, coordinate, midpoint)
   const options = slope === 0 ? [0] : [0, slope, slope * 0.75]
-  const tab = options.map((direction) => jointTab(axis, coordinate, midpoint, direction))
-    .find((candidate) => area(boolean(ClipType.ctDifference, buffered([candidate], clearance + 1.25), adjoining)) <= 0.015)
-  if (!tab) return
-  const socket = buffered([tab], clearance)
+  const fit = Math.max(clearance, PRESS_FIT_RELIEF)
+  const joint = options.map((direction) => ({ direction, tab: jointProfile(axis, coordinate, midpoint, direction, tabProfile) }))
+    .find(({ tab }) => area(boolean(ClipType.ctDifference, buffered([tab], fit + 1.25), adjoining)) <= 0.015)
+  if (!joint) return
+  const { direction, tab } = joint
+  const socket = clearance < 0 ? [pressFitSocket(axis, coordinate, midpoint, direction, clearance)] : buffered([tab], clearance)
   const receiver = boolean(ClipType.ctIntersection, [tab], paths(b.segment.region))
   if (receiver.length !== 1 || area(receiver) < 20) return
 
   const male = boolean(ClipType.ctUnion, a.segment.regions, [tab])
   const female = boolean(ClipType.ctDifference, b.segment.regions, socket)
   if (male.length !== 1 || female.length !== 1 || !fits(male[0]) || !fits(female[0])) return
-  if (area(boolean(ClipType.ctIntersection, paths(male[0]), paths(female[0]))) > 0.005) return
+  const overlap = boolean(ClipType.ctIntersection, paths(male[0]), paths(female[0]))
+  const unexpectedOverlap = clearance < 0 ? boolean(ClipType.ctDifference, overlap.flatMap(paths), [receiver[0].outer]) : overlap
+  if (area(unexpectedOverlap) > 0.005) return
   if (area(boolean(ClipType.ctDifference, paths(receiver[0]), paths(male[0]))) > 0.005) return
   a.segment.regions = paths(male[0])
   b.segment.regions = paths(female[0])
@@ -382,7 +408,7 @@ export function frameTurnVariants(frame: Frame, piece: FrameInput, clearance: nu
   return layouts.map(({ frame }) => frame)
 }
 
-export function buildFrame(piece: FrameInput, clearance = 0.2): Frame {
+export function buildFrame(piece: FrameInput, clearance = DEFAULT_JOINT_FIT): Frame {
   const boundary = flattenOutline(piece.outline)
   const outer = boundary.map(toInt)
   if (!Clipper.Orientation(outer)) outer.reverse()

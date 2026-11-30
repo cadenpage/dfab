@@ -5,12 +5,12 @@ import {
   draftShorts, isValidMeasurement, measurementKeys, toMillimeters,
 } from './draft.ts'
 import type { Draft, Measurements, Unit } from './draft.ts'
-import { chooseDriveDocument, chooseDriveFolder, connectDrive, createDriveDocument, createDriveFolder, disconnectDrive, driveConfigured, driveConnected, drivePickerConfigured, driveSessionExpiry, listDriveWorkspace, prepareDrive, readDriveDocument, saveDriveDocument } from './drive.ts'
+import { chooseDriveDocument, chooseDriveFolder, connectDrive, createDriveDocument, createDriveFolder, disconnectDrive, driveConfigured, driveConnected, drivePickerConfigured, driveSessionExpiry, forgetDriveAccount, listDriveWorkspace, prepareDrive, readDriveDocument, rememberedDriveAccount, saveDriveDocument } from './drive.ts'
 import type { DriveDocument, DriveFolder } from './drive.ts'
 import { assemblyPNG, assemblySVG, cutInstructions, escapeXML, fullPatternSVG, patternThumbnail, pieceBounds, previewSVG } from './drawing.ts'
 import { compactFrameLayout, exportFrames, exportJointTests } from './export.ts'
 import type { PieceFrame } from './export.ts'
-import { buildFrame, JOINT_CLEARANCES } from './frame.ts'
+import { buildFrame, DEFAULT_JOINT_FIT, JOINT_FITS, jointFitLabel } from './frame.ts'
 import { localShorts, matchesLocalShorts } from './local-design.ts'
 import { addCadenEstimates, CADEN_ESTIMATES_KEY, LEGACY_STORAGE_KEY, missingMeasurements, readProfileState, STORAGE_KEY } from './profiles.ts'
 import type { Profile } from './profiles.ts'
@@ -84,7 +84,10 @@ const importFile = element<HTMLInputElement>('import-file')
 const saveImport = element<HTMLButtonElement>('save-import')
 const driveEditorDialog = element<HTMLDialogElement>('drive-editor-dialog')
 const driveEditor = element<HTMLIFrameElement>('drive-editor')
-clearance.innerHTML = JOINT_CLEARANCES.map((value) => `<option value="${value}" ${value === .2 ? 'selected' : ''}>${value.toFixed(2)} mm</option>`).join('')
+const rememberDrive = element<HTMLInputElement>('remember-drive')
+rememberDrive.checked = rememberedDriveAccount()
+clearance.replaceChildren(...JOINT_FITS.map((value) => new Option(jointFitLabel(value), String(value))))
+clearance.value = String(DEFAULT_JOINT_FIT)
 
 const hostedBuild = import.meta.env.MODE === 'hosted'
 element('privacy-link').hidden = !hostedBuild
@@ -100,6 +103,7 @@ const templates: Record<string, { title: string; path?: string }> = {
 let importTemplate: typeof templates[string] | undefined
 let convertLegacyOutline = false
 const FIT_STORAGE_KEY = 'dfab.fit.v1'
+const JOINT_FIT_STORAGE_KEY = 'dfab.joint-fit.v1'
 const browserEditor = ['http:', 'https:'].includes(location.protocol) && isSecureContext && 'indexedDB' in window
 const localWorkbench = !hostedBuild && ['http:', 'https:'].includes(location.protocol) && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
 let savedFit: Record<string, Record<string, number>> = {}
@@ -171,10 +175,12 @@ function renderDriveControls() {
   controls.classList.toggle('sign-in', signedOut)
   const connected = driveConnected()
   const connect = element<HTMLButtonElement>('connect-drive')
-  connect.textContent = connected && !signedOut ? 'Reload from Drive' : 'Connect Google Drive'
+  connect.textContent = connected && !signedOut ? 'Reload from Drive' : driveWorkspaceActive || rememberedDriveAccount() ? 'Reconnect Google Drive' : 'Connect Google Drive'
   connect.classList.toggle('primary', signedOut)
   connect.classList.toggle('secondary', !signedOut)
   connect.disabled = !enabled || driveBusy
+  element('remember-drive-label').hidden = !enabled || connected || driveWorkspaceActive
+  rememberDrive.disabled = driveBusy
   for (const id of ['choose-drive', 'choose-drive-folder']) {
     const button = element<HTMLButtonElement>(id)
     button.hidden = !connected || !drivePickerConfigured
@@ -271,15 +277,24 @@ element('connect-drive').addEventListener('click', () => {
     if (!driveReady) {
       await prepareDrive()
       driveReady = true
-      driveStatus = 'Google Drive is ready. Click Connect Google Drive.'
+      driveStatus = 'Google Drive is ready. Open your workspace to continue.'
       return
     }
-    if (!driveConnected()) await connectDrive()
+    if (!driveConnected()) await connectDrive(rememberDrive.checked)
     await loadDriveWorkspace()
     driveWorkspaceActive = true
     watchDriveSession()
     openRoute()
   })
+})
+
+rememberDrive.addEventListener('change', () => {
+  if (!rememberDrive.checked) {
+    forgetDriveAccount()
+    driveStatus = ''
+    driveError = false
+    renderDriveControls()
+  }
 })
 
 element('choose-drive').addEventListener('click', () => {
@@ -305,6 +320,7 @@ element('choose-drive-folder').addEventListener('click', () => {
 element('disconnect-drive').addEventListener('click', () => {
   if (!releaseDriveEditor()) return
   disconnectDrive()
+  rememberDrive.checked = false
   watchDriveSession()
   driveWorkspaceActive = false
   driveFolder = driveProfileId = undefined
@@ -356,7 +372,7 @@ element('reconnect-drive').addEventListener('click', async () => {
   const button = element<HTMLButtonElement>('reconnect-drive')
   button.disabled = true
   try {
-    await connectDrive()
+    await connectDrive(rememberDrive.checked)
     watchDriveSession()
     renderWorkspaceAccess()
     button.hidden = true
@@ -428,6 +444,8 @@ try {
   importedPatterns = readImportedPatterns(localStorage.getItem(IMPORTED_STORAGE_KEY))
   const fit = JSON.parse(localStorage.getItem(FIT_STORAGE_KEY) ?? '{}')
   if (fit && typeof fit === 'object' && !Array.isArray(fit)) savedFit = fit
+  const savedJointFit = localStorage.getItem(JOINT_FIT_STORAGE_KEY)
+  if (savedJointFit && JOINT_FITS.some((fit) => String(fit) === savedJointFit)) clearance.value = savedJointFit
 } catch {
   if (seedCadenEstimates && starterEstimates) state = addCadenEstimates(state, starterEstimates)
   status('storage-status', storageWarning, true)
@@ -1213,6 +1231,7 @@ pieceTabs.addEventListener('click', (event) => {
 })
 for (const setting of [clearance, plateLayout]) {
   setting.addEventListener('change', () => {
+    if (setting === clearance) saveLocal(JOINT_FIT_STORAGE_KEY, Number(clearance.value))
     const hadFrames = Boolean(frames)
     invalidateDraftFiles()
     renderPreview()

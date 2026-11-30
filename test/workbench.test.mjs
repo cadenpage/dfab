@@ -6,7 +6,7 @@ import { apronMeasurementKeys, designRanges, displayMeasurement, draftApron, dra
 import { fullPatternSVG, pieceBounds, previewSVG } from '../src/drawing.ts'
 import { ENGRAVING_DEPTH, segmentLabel } from '../src/engraving.ts'
 import { compactFrameLayout, exportFrames, exportJointTests, exportSegment } from '../src/export.ts'
-import { buildFrame, buildJointCoupon, FRAME_HEIGHT, fromInt, JOINT_CLEARANCES, PRINT_LIMIT, segmentDimensions, splitFrameTurns } from '../src/frame.ts'
+import { buildFrame, buildJointCoupon, DEFAULT_JOINT_FIT, FRAME_HEIGHT, fromInt, JOINT_TEST_FITS, PRINT_LIMIT, segmentDimensions, splitFrameTurns } from '../src/frame.ts'
 import { distanceToSegment, flattenOutline, pointBounds } from '../src/geometry.ts'
 import { addCadenEstimates, missingMeasurements, readProfileState } from '../src/profiles.ts'
 import { createEditableDesign, draftingSource, measurementFile, profileKeyForMeasurement, readImportedPatterns, readMeasurementFile,
@@ -402,9 +402,9 @@ test('sharp turns get short links clear of notches and pack the shorts on fewer 
 
   const grid = sample().pieces.map((piece) => ({ piece, frame: buildFrame(piece) }))
   const baseline = await exportFrames(grid)
-  const compact = compactFrameLayout(grid, 0.2)
+  const compact = compactFrameLayout(grid, DEFAULT_JOINT_FIT)
   const packed = await exportFrames(compact)
-  const platesFirst = compactFrameLayout(grid, 0.2, 'plates')
+  const platesFirst = compactFrameLayout(grid, DEFAULT_JOINT_FIT, 'plates')
   const packedPlatesFirst = await exportFrames(platesFirst)
   const countLinks = (items) => items.reduce((sum, { frame }) => sum + frame.segments.length, 0)
   assert.equal(packed.errors.size, 0)
@@ -413,7 +413,7 @@ test('sharp turns get short links clear of notches and pack the shorts on fewer 
   assert.equal(packedPlatesFirst.plateCount, 2)
   assert.ok(packed.plateCount < baseline.plateCount)
   assert.ok(countLinks(compact) < countLinks(platesFirst))
-  assert.ok(countLinks(platesFirst) < countLinks(grid.map(({ piece, frame }) => ({ frame: splitFrameTurns(frame, piece, 0.2) }))))
+  assert.ok(countLinks(platesFirst) < countLinks(grid.map(({ piece, frame }) => ({ frame: splitFrameTurns(frame, piece, DEFAULT_JOINT_FIT) }))))
   const files = unzipSync(packed.zip)
   verifyPlateLayouts(files, packed.plateCount)
   verifyPlateLayouts(unzipSync(packedPlatesFirst.zip), packedPlatesFirst.plateCount)
@@ -443,20 +443,23 @@ test('an invalid mesh is reported by piece and valid pieces are still downloadab
   assert.ok(files.every((name) => !name.startsWith('back-')))
 })
 
-test('joint samples offer three clearances measured across a 100 mm span', () => {
+test('joint samples test four fits on one plate with side interference and nose clearance', () => {
   const files = unzipSync(exportJointTests())
-  assert.equal(Object.keys(files).filter((file) => file.endsWith('.stl')).length, 6)
-  for (const clearance of JOINT_CLEARANCES) {
+  assert.equal(Object.keys(files).filter((file) => file.endsWith('.stl')).length, 8)
+  verifyPlateLayouts(files, 1)
+  for (const [index, clearance] of JOINT_TEST_FITS.entries()) {
     const { segments, joints } = buildJointCoupon(clearance)
     assert.equal(segments.length, 2)
     assert.equal(joints.length, 1)
     const { minX, maxX } = pointBounds(segments.flatMap(({ region }) => region.outer.map(fromInt)))
     assert.equal(maxX - minX, 100)
     const joint = joints[0]
-    const facesById = new Map([['tab', joint.tabId], ['socket', joint.socketId]].map(([side, id]) => {
-      const stl = files[`clearance-${clearance.toFixed(2)}mm-${side}.stl`]
+    const facesById = new Map([['A', joint.tabId], ['B', joint.socketId]].map(([side, id]) => {
+      const stl = files[`${index + 1}${side}.stl`]
       near(stlDimensions(stl)[2], FRAME_HEIGHT)
-      return [id, stlFaces(stl)]
+      const faces = stlFaces(stl)
+      verifyEngravedMesh(faces)
+      return [id, faces]
     }))
     verifyJoint(joint, segments, facesById)
     const tipX = Math.max(...joint.tongue.map((vertex) => fromInt(vertex).x))
@@ -464,8 +467,15 @@ test('joint samples offer three clearances measured across a 100 mm span', () =>
     const y = (Math.min(...tip.map((p) => p.y)) + Math.max(...tip.map((p) => p.y))) / 2
     const socket = segments.find(({ id }) => id === joint.socketId)
     const socketFaces = facesById.get(joint.socketId)
-    assert.ok(!coversAtBase(socketFaces, socket, { x: tipX + clearance - 0.005, y }))
-    assert.ok(coversAtBase(socketFaces, socket, { x: tipX + clearance + 0.005, y }))
+    const noseGap = clearance < 0 ? 0.08 : clearance
+    assert.ok(!coversAtBase(socketFaces, socket, { x: tipX + noseGap - 0.005, y }))
+    assert.ok(coversAtBase(socketFaces, socket, { x: tipX + noseGap + 0.005, y }))
+    const midX = (tipX + joint.at.x) / 2
+    const midY = (y + joint.at.y) / 2
+    for (const side of [-1, 1]) {
+      const testPoint = { x: midX, y: midY + side * (2.7 - 0.02) }
+      assert.equal(coversAtBase(socketFaces, socket, testPoint), clearance < 0)
+    }
   }
 })
 

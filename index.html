@@ -25,6 +25,7 @@
           <p>Connect Google Drive to open your patterns and measurement profiles.</p>
         </div>
         <button class="button secondary" type="button" id="connect-drive">Connect Google Drive</button>
+        <label class="remember-drive" id="remember-drive-label" hidden><input type="checkbox" id="remember-drive"> Remember my Google account</label>
         <button class="text-button" type="button" id="choose-drive" hidden>Open Drive file</button>
         <button class="text-button" type="button" id="choose-drive-folder" hidden>Choose Drive folder</button>
         <button class="text-button" type="button" id="disconnect-drive" hidden>Disconnect Drive</button>
@@ -121,9 +122,14 @@
       </div>
 
       <section class="card print-setup" id="print-setup" aria-labelledby="print-title" hidden>
-        <div><h2 id="print-title">P1S print setup</h2><p>Print the joint tests and choose the smallest clearance that fits by hand.</p><small>1.5 mm thick · 220 × 220 mm maximum per segment · import in millimeters</small></div>
+        <div>
+          <h2 id="print-title">P1S print setup</h2>
+          <p>Print the joint test plate. Choose the pair that presses together by hand and sits flat.</p>
+          <p>With a 0.4 mm nozzle, try the 0.28 mm Extra Draft preset in Bambu Studio. Use the same settings for the test and frames.</p>
+          <small>1.5 mm thick · 220 × 220 mm maximum per segment · import in millimeters</small>
+        </div>
         <div class="print-actions">
-          <div class="select-control"><label for="clearance">Clearance per side</label><select id="clearance"></select></div>
+          <div class="select-control"><label for="clearance">Joint fit per side</label><select id="clearance"></select></div>
           <button class="button secondary" id="download-test" type="button">Download joint tests</button>
           <p class="form-status" id="joint-status" role="status" hidden></p>
         </div>

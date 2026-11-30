@@ -64,8 +64,9 @@ Run `npm run dev` while editing and `npm test` to check profiles, drafting, and 
 
 ## First print
 
-1. Download **Joint tests** in the P1S print setup. Arrange each clearance pair as two separate models in Bambu Studio at 100% scale. The assembled test piece spans 100 mm. The tracing frames and test pieces are 1.5 mm thick.
-2. Select the smallest clearance that presses together by hand, lies flat, and stays aligned while tracing. Choose that clearance in the app and generate the frames. Use **Layout priority** to compare plate count and link count. **Fewer links** can use a third plate when that meaningfully simplifies assembly.
+1. Download **Joint tests** in P1S print setup and import the arranged 3MF. Match the numbered tab and socket pairs. The four fits range from 0.10 mm interference to 0.05 mm clearance per side. The tracing frames and test pieces are 1.5 mm thick.
+2. Choose the fit that presses together by hand, lies flat, and stays aligned while tracing. DFAB remembers your selection. Use **Layout priority** to compare plate count and link count.
+3. For a P1S with a 0.4 mm nozzle, try **0.28 mm Extra Draft** in Bambu Studio. Compare slice times with the stock line widths and with a moderate increase to inner-wall and solid-infill widths. Keep the outer-wall width and filament flow limit at their preset values. Print the test and frames with the same slicer settings.
 3. In Bambu Studio, select your P1S profile and use **File → Import → Import File**. Import one 3MF from the ZIP’s `plates/` folder per empty plate to load the parts in position. Confirm the layout after setting material and brim. Use the loose STLs if you want to arrange the parts yourself.
 4. Place the parts with their engraved IDs facing up and lower each tab into the socket shown on the assembly map. Print one leg panel first and compare its chalk outline and corners to the full-scale SVG before printing the full set.
 

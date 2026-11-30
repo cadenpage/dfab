@@ -124,6 +124,8 @@ footer { color: var(--muted); font-size: .85rem; line-height: 1.5; margin-block:
 
 .drive-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
 .drive-controls .form-status { flex-basis: 100%; margin-top: 0; }
+.remember-drive { display: inline-flex; gap: 6px; align-items: center; font-size: .875rem; color: var(--muted); }
+.remember-drive input { accent-color: var(--accent); }
 .drive-controls.sign-in { max-width: 440px; margin: clamp(32px, 10vh, 108px) auto 32px; padding: clamp(20px, 4vw, 32px); border: 1px solid var(--line); border-radius: 12px; background: var(--paper); gap: 13px 12px; }
 .drive-sign-in { flex-basis: 100%; }
 .drive-sign-in h1 { font-size: clamp(1.35rem, 4vw, 1.65rem); line-height: 1.2; }
