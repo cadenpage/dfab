@@ -2,10 +2,10 @@
   "format": "pattern",
   "version": 1,
   "units": "mm",
-  "notes": "DFAB Shorts. An editable pull-on shorts starter with separate mirrored front and back panels, a full elastic waistband, and no pockets. Load a DFAB .slm to draft it. The waist, seat, seat back, upper leg and sitting crotch depth drive the default draft. Adjust inseam, leg_opening_adjustment, seat_ease or rise_ease in Variables. The default design uses a 10 mm seam allowance and a 20 mm turn-up hem. Cut the waistband on the short fold edge. Use a test garment to check fit. Inspired by the full-elastic configuration of FreeSewing Shale by Jonathan Haas (https://freesewing.eu/docs/designs/shale/).",
+  "notes": "DFAB Shorts. An editable pull-on shorts starter with separate mirrored front and back panels, a full elastic waistband, and no pockets. Load a DFAB .slm to draft it. The waist, seat, seat back, upper leg and sitting crotch depth drive the default draft. Adjust inseam, leg_opening_adjustment, seat_ease, rise_ease or front_crotch_extension in Variables. The default design uses a 10 mm seam allowance and a 20 mm turn-up hem. Cut the waistband on the short fold edge. Use a test garment to check fit. Inspired by the full-elastic configuration of FreeSewing Shale by Jonathan Haas (https://freesewing.eu/docs/designs/shale/).",
   "measurementFile": "",
   "identity": "bdbc8618-2e50-43ad-a247-78ebb783a18e",
-  "nextId": 57,
+  "nextId": 58,
   "variables": [
     {
       "id": 1,
@@ -16,13 +16,13 @@
     {
       "id": 2,
       "name": "leg_opening_adjustment",
-      "formula": "0",
-      "description": "Add this much to the finished circumference of each leg opening. Try 25.4 for one inch."
+      "formula": "50.8",
+      "description": "Extra circumference at each finished leg opening, in mm."
     },
     {
       "id": 3,
       "name": "seat_ease",
-      "formula": "70",
+      "formula": "107.95",
       "description": "Extra room around the seat, also used for the stretch-free opening."
     },
     {
@@ -94,14 +94,20 @@
     {
       "id": 15,
       "name": "hem_inset",
-      "formula": "max(-0.6 * {1}, min(0.6 * {1}, 15 - {2} / 2))",
-      "description": "Each inside hem is moved in by this amount. A positive opening adjustment reduces the inset."
+      "formula": "max(-0.6 * {1}, min(0.6 * {1}, 15 - {2} / 2 + {57} / 2))",
+      "description": "Inset shared by both hems. Half of the added front extension keeps the combined leg opening independent of front crotch room."
     },
     {
       "id": 16,
       "name": "hem_level",
       "formula": "{14} + sqrt({1} * {1} - {15} * {15})",
       "description": "The hem moves vertically to maintain the requested inseam as its width changes."
+    },
+    {
+      "id": 57,
+      "name": "front_crotch_extension",
+      "formula": "12.7",
+      "description": "Extra horizontal depth at the front crotch. Both inseams retain their finished length."
     }
   ],
   "objects": [
@@ -130,14 +136,14 @@
       "id": 20,
       "type": "freePoint",
       "name": "Front_fork",
-      "x": "0 + {12} + {13} * 0.37",
+      "x": "0 + {12} + {13} * 0.37 + {57}",
       "y": "{14}"
     },
     {
       "id": 21,
       "type": "freePoint",
       "name": "Front_inner_hem",
-      "x": "0 + {12} + {13} * 0.37 - {15}",
+      "x": "0 + {12} + {13} * 0.37 + {57} - {15}",
       "y": "{16}"
     },
     {
@@ -175,7 +181,7 @@
       "end": 20,
       "length1": "{14} * 0.23",
       "angle1": "270",
-      "length2": "({13} * 0.37) * 0.65",
+      "length2": "({13} * 0.37 + {57}) * 0.65",
       "angle2": "180",
       "role": "outline"
     },
