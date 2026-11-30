@@ -64,20 +64,20 @@ function driveRequest(action, source) {
 }
 
 async function openDriveDesign() {
-  const { filename, source } = await driveRequest('dfab-drive-open')
+  const { filename, source, measurements } = await driveRequest('dfab-drive-open')
   if (!filename || !source) throw new Error('The connected Drive design could not be opened.')
-  return { filename, source, save: (text) => driveRequest('dfab-drive-save', text) }
+  return { filename, source, measurements, save: (text) => driveRequest('dfab-drive-save', text) }
 }
 
 async function openDesign() {
   showMessage('Opening the DFAB design…')
-  const { filename, source, save } = await (inDrive ? openDriveDesign() : inBrowser ? openBrowserDesign() : openDiskDesign())
+  const { filename, source, save, measurements: driveMeasurements } = await (inDrive ? openDriveDesign() : inBrowser ? openBrowserDesign() : openDiskDesign())
 
   const { engine } = await Engine.start(new URL('./worker.js', import.meta.url), new URL('./engine_lib.wasm', import.meta.url))
   const app = new DesignApp(engine, parseTables(await engine.call('editor_tables')))
   await app.openPattern(new File([source], filename))
 
-  const measurements = savedMeasurements()
+  const measurements = inDrive ? driveMeasurements : savedMeasurements()
   if (measurements) await app.document.call('use_measurements', { text: measurements })
   const profileName = measurements ? JSON.parse(measurements).name : ''
 
